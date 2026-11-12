@@ -49,6 +49,12 @@ import {
   getLimaHourMinute,
 } from "../utils/appointmentRules"
 
+import {
+  getWhatsAppReminderUrl,
+  getGoogleCalendarUrl,
+  downloadIcsFile,
+} from "../services/notificationInnovations"
+
 // ── Hours configuration ──────────────────────────────────────────────────────
 
 const HOUR_START = 8
@@ -378,6 +384,68 @@ function PatientPanel({
             </div>
           </div>
         ) : null}
+
+        {/* ── INNOVACIÓN ZERO-COST: COMUNICACIÓN WHATSAPP Y GOOGLE CALENDAR ── */}
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <span>⚡ Acciones Rápidas (Zero-Cost)</span>
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={getWhatsAppReminderUrl({
+                pacienteNombre: cita.pacienteNombreCompleto,
+                pacienteTelefono: cita.pacienteTelefono,
+                doctorNombre: cita.odontologoNombreCompleto,
+                fecha: formatLimaDate(cita.inicioEn),
+                hora: formatLimaTime(cita.inicioEn),
+                consultorio: cita.consultorio,
+                modalidad: cita.modalidad,
+                enlaceMeet: cita.enlaceTeleconsulta,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer text-center"
+              title="Abrir WhatsApp Web / Móvil con recordatorio personalizado precargado"
+            >
+              <span>💬 WhatsApp Cita</span>
+            </a>
+
+            <a
+              href={getGoogleCalendarUrl({
+                title: `Cita Odontológica: ${cita.pacienteNombreCompleto}`,
+                start: cita.inicioEn,
+                end: cita.finEn,
+                details: `Atención con ${cita.odontologoNombreCompleto}. Motivo: ${cita.motivo || 'Consulta general'}.`,
+                location: cita.modalidad === 'VIRTUAL' ? (cita.enlaceTeleconsulta || 'Teleconsulta Virtual') : (cita.consultorio || 'Coronyx Dental, Sede Central'),
+                meetUrl: cita.enlaceTeleconsulta,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2 px-2.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer text-center"
+              title="Guardar evento con alarmas en Google Calendar"
+            >
+              <span>📅 Google Cal</span>
+            </a>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              downloadIcsFile({
+                title: `Cita Odontológica - ${cita.pacienteNombreCompleto}`,
+                start: cita.inicioEn,
+                end: cita.finEn,
+                details: `Cita en Coronyx Dental con ${cita.odontologoNombreCompleto}. Motivo: ${cita.motivo || 'Consulta'}.`,
+                location: cita.consultorio || 'Coronyx Dental',
+                meetUrl: cita.enlaceTeleconsulta,
+              })
+            }
+            className="w-full py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            title="Descargar archivo universal iCalendar (.ics) para Apple Calendar (iPhone/Mac) y Outlook"
+          >
+            <span>📥 Descargar recordatorio (.ics)</span>
+          </button>
+        </div>
       </div>
 
       {/* Action Buttons Footer */}

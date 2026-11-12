@@ -42,6 +42,11 @@ import {
 
 import AttachmentViewerModal from "../components/features/AttachmentViewerModal"
 import TeleconsultationRoom from "../components/features/TeleconsultationRoom"
+import {
+  getGoogleCalendarUrl,
+  downloadIcsFile,
+  getClinicWhatsAppNumber,
+} from "../services/notificationInnovations"
 
 import {
   getMinDateString,
@@ -970,6 +975,55 @@ function TabInicio({
                   )}
                 </div>
               )}
+
+              {/* Sincronización de Calendario y WhatsApp Zero-Cost */}
+              <div className="flex flex-wrap items-center gap-2 mt-4 pt-3 border-t border-white/15">
+                <a
+                  href={getGoogleCalendarUrl({
+                    title: `Cita Odontológica: ${nextAppt.motivo || "Consulta Dental"} - Coronyx`,
+                    start: nextAppt.inicioEn,
+                    end: nextAppt.finEn,
+                    details: `Atención con Dr(a). ${nextAppt.odontologoNombreCompleto || "Odontólogo Coronyx"}. Modalidad: ${nextAppt.modalidad || "PRESENCIAL"}.`,
+                    location: nextAppt.modalidad === "VIRTUAL" ? "Teleodontología Coronyx (Google Meet)" : "Centro Odontológico Coronyx, Av. Los Frutales 124, La Molina",
+                    meetUrl: nextAppt.enlaceTeleconsulta,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-semibold transition-all backdrop-blur-xs cursor-pointer shadow-xs"
+                  title="Agregar a mi Google Calendar con alertas automáticas a 24h y 2h"
+                >
+                  <span>📅 Google Cal</span>
+                </a>
+
+                <button
+                  onClick={() =>
+                    downloadIcsFile({
+                      title: `Cita Odontológica: ${nextAppt.motivo || "Consulta Dental"} - Coronyx`,
+                      start: nextAppt.inicioEn,
+                      end: nextAppt.finEn,
+                      details: `Atención con Dr(a). ${nextAppt.odontologoNombreCompleto || "Odontólogo Coronyx"}. Modalidad: ${nextAppt.modalidad || "PRESENCIAL"}.`,
+                      location: nextAppt.modalidad === "VIRTUAL" ? "Teleodontología Coronyx (Google Meet)" : "Centro Odontológico Coronyx, Av. Los Frutales 124, La Molina",
+                      meetUrl: nextAppt.enlaceTeleconsulta,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-semibold transition-all backdrop-blur-xs cursor-pointer shadow-xs"
+                  title="Descargar archivo universal .ics (Apple, Google, Outlook, Android)"
+                >
+                  <span>📥 Guardar (.ics)</span>
+                </button>
+
+                <a
+                  href={`https://wa.me/${getClinicWhatsAppNumber()}?text=${encodeURIComponent(
+                    `Hola Coronyx Dental, tengo una consulta sobre mi cita odontológica programada para el ${formatLimaDate(nextAppt.inicioEn)} a las ${formatLimaTime(nextAppt.inicioEn)}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/90 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  title="Contactar a Recepción por WhatsApp"
+                >
+                  <span>💬 WhatsApp Recepción</span>
+                </a>
+              </div>
             </div>
             <span
               className={`text-xs font-semibold px-3 py-1 rounded-full ${
@@ -1351,6 +1405,42 @@ function TabAgenda({
                     >
                       Solicitar cambio
                     </button>
+                    {!["CANCELADA", "FINALIZADA"].includes(a.estado) && (
+                      <>
+                        <a
+                          href={getGoogleCalendarUrl({
+                            title: `Cita Odontológica: ${a.motivo || "Consulta"} - Coronyx`,
+                            start: a.inicioEn,
+                            end: a.finEn,
+                            details: `Atención con Dr(a). ${a.odontologoNombreCompleto || "Odontólogo Coronyx"}.`,
+                            location: a.modalidad === "VIRTUAL" ? "Teleodontología Coronyx (Google Meet)" : "Centro Odontológico Coronyx, Av. Los Frutales 124, La Molina",
+                            meetUrl: a.enlaceTeleconsulta,
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                          title="Sincronizar con Google Calendar"
+                        >
+                          <span>📅 Cal</span>
+                        </a>
+                        <button
+                          onClick={() =>
+                            downloadIcsFile({
+                              title: `Cita Odontológica: ${a.motivo || "Consulta"} - Coronyx`,
+                              start: a.inicioEn,
+                              end: a.finEn,
+                              details: `Atención con Dr(a). ${a.odontologoNombreCompleto || "Odontólogo Coronyx"}.`,
+                              location: a.modalidad === "VIRTUAL" ? "Teleodontología Coronyx (Google Meet)" : "Centro Odontológico Coronyx, Av. Los Frutales 124, La Molina",
+                              meetUrl: a.enlaceTeleconsulta,
+                            })
+                          }
+                          className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                          title="Descargar archivo universal .ics"
+                        >
+                          <span>📥 .ics</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={() => onCancelAppt(a.id)}
                       className="px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition-all cursor-pointer"
@@ -3002,6 +3092,22 @@ export default function PatientApp() {
           {tab === "documentos" && <TabDocumentos />}
           {tab === "perfil" && <TabPerfil />}
         </main>
+
+        {/* Botón Flotante WhatsApp para Soporte y Consultas (Zero-Cost) */}
+        <a
+          href={`https://wa.me/${getClinicWhatsAppNumber()}?text=${encodeURIComponent(
+            "Hola Coronyx Dental, me comunico desde el portal de pacientes para realizar una consulta sobre mis atenciones."
+          )}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="fixed bottom-6 right-6 bg-emerald-500 hover:bg-emerald-600 text-white p-3.5 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2 group z-50 cursor-pointer"
+          title="Contactar con Recepción por WhatsApp"
+        >
+          <span className="text-xl">💬</span>
+          <span className="max-w-0 overflow-hidden group-hover:max-w-xs transition-all duration-300 text-xs font-bold whitespace-nowrap">
+            ¿Dudas sobre tu cita? Escríbenos
+          </span>
+        </a>
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 node_modules/
+public/corovoz-vad/
 dist/
 build/
 .cache/
@@ -33,3 +34,4 @@ Planificacion_CORONYX/
 tests/*
 !tests/services.test.cjs
 !tests/inventory_teleconsultation.test.cjs
+!tests/corovoz-mascot.test.cjs

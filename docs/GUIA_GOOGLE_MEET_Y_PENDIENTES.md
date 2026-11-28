@@ -55,8 +55,8 @@ Cuando hagas `git pull` o clones el repositorio en tu otra máquina:
 
 3. **Iniciar el frontend:**
    ```bash
-   npm install
-   npm run dev
+   pnpm install --frozen-lockfile
+   pnpm dev
    ```
 
 ---
@@ -67,7 +67,7 @@ Para dejar la experiencia de teleconsulta completamente pulida y lista para la s
 
 ### A. Portal del Paciente (`PatientApp.tsx`)
 - [ ] **Manejo al solicitar cita virtual desde el paciente:**
-  Cuando un paciente solicita una cita virtual desde su portal móvil, actualmente genera un enlace local provisional. 
+  Cuando un paciente solicita una cita virtual desde su portal móvil, actualmente genera un enlace local provisional.
   - *Mejora recomendada:* Mostrarle un aviso amigable: *"Cita virtual solicitada. El odontólogo confirmará la sala oficial de Google Meet antes de tu consulta"*.
   - Cuando el odontólogo confirme o edite la cita en la Agenda, puede presionar `⚡ Generar con Google Meet` para vincular su sala oficial.
 

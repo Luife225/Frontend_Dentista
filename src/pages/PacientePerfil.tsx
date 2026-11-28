@@ -1,3 +1,4 @@
+import { useOptionalCoroVoz } from '../contexts/CoroVozContext'
 import { listCharges } from "../services/businessService"
 
 import { getAppointmentsByPatient } from "../services/appointmentService"
@@ -26,6 +27,7 @@ import {
 } from "../services/clinicUserService"
 
 import { useAuth } from "../contexts/AuthContext"
+import { permittedPatientTab, type PatientTab as Tab } from "../routes/moduleAccess"
 
 import {
   getAttachmentsByPatient,
@@ -43,8 +45,6 @@ import UploadAttachmentModal from "../components/features/UploadAttachmentModal"
 import Odontogram from "../components/features/Odontogram"
 import TeleconsultationRoom from "../components/features/TeleconsultationRoom"
 import type { Appointment } from "../types/appointment"
-
-type Tab = "resumen" | "historia" | "odontograma" | "radiografias" | "documentos"
 
 function Icon({ d, className = "w-4 h-4" }: { d: string ;className?: string }) {
   return (
@@ -1876,7 +1876,7 @@ function PacienteArchivosTab({
   })
 
   return (
-    <div className="h-full overflow-y-auto p-5 space-y-4">
+    <div className="p-5 space-y-4">
       {/* Modals */}
       {showUploadModal && (
         <UploadAttachmentModal
@@ -2243,6 +2243,9 @@ function PatientDetail({
 
   const isAdministrative = role === "ADMIN_CLINICA" || role === "RECEPCIONISTA"
 
+  const registerPatient = useOptionalCoroVoz()?.registerPatient
+  useEffect(() => registerPatient?.({ id: patient.id, name: `${patient.nombres} ${patient.apellidos}`.trim() }), [registerPatient, patient.id, patient.nombres, patient.apellidos])
+
   const [tab, setTab] = useState<Tab>(initialTab || "resumen")
   const [teleconsultaCitaId, setTeleconsultaCitaId] = useState<string | null>(initialCitaId || null)
   const [isTeleconsultaMinimized, setIsTeleconsultaMinimized] = useState(false)
@@ -2346,12 +2349,10 @@ function PatientDetail({
 
   // Separación por permisos: personal administrativo solo accede a tabs administrativas (Resumen, Documentos)
 
-  const tabs = isOdontologo
-    ? allTabs
-    : allTabs.filter((t) => t.id === "resumen" || t.id === "documentos")
+  const tabs = allTabs.filter((t) => permittedPatientTab(role, t.id))
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+    <section aria-label="Ficha del paciente" className="flex-1 min-w-0 lg:overflow-auto">
       {modal === "cita" && (
         <AgendarCitaModal
           isOpen
@@ -2437,7 +2438,7 @@ function PatientDetail({
         </div>
 
         {/* Acciones principales */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Vincular cuenta de usuario (exclusivo para administración) */}
           {isAdministrative && (
             <button
@@ -2543,7 +2544,7 @@ function PatientDetail({
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
+      <div className="flex flex-col xl:flex-row">
         {/* Panel docked de Teleconsulta Integrada */}
         {teleconsultaCitaId && !isTeleconsultaMinimized && (
           <div className="w-full md:w-[460px] lg:w-[500px] shrink-0 border-r border-slate-800 flex flex-col p-2 bg-slate-950 min-h-[360px]">
@@ -2573,7 +2574,7 @@ function PatientDetail({
         )}
 
         {/* Panel de pestañas clínicas persistentes */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="flex-1 min-w-0">
           {/* Tabs header */}
           <div className="bg-white border-b border-slate-100 px-5 flex gap-1 overflow-x-auto shrink-0">
             {tabs.map((t) => (
@@ -2592,8 +2593,8 @@ function PatientDetail({
           </div>
 
           {/* Contenido persistente de pestañas */}
-          <div className="flex-1 overflow-hidden relative">
-            <div className={tab === "resumen" ? "h-full overflow-y-auto p-5 space-y-4" : "hidden"}>
+          <div className="relative">
+            <div hidden={tab !== "resumen"} className="p-5 space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 {[
                   {
@@ -2702,7 +2703,7 @@ function PatientDetail({
               )}
             </div>
 
-            <div className={tab === "historia" ? "h-full overflow-hidden" : "hidden"}>
+            <div hidden={tab !== "historia"}>
               {isOdontologo ? (
                 <HistoriaClinica
                   initialPatientId={patient.id}
@@ -2731,28 +2732,29 @@ function PatientDetail({
               )}
             </div>
 
-            <div className={tab === "odontograma" ? "h-full overflow-hidden" : "hidden"}>
+            <div hidden={tab !== "odontograma"}>
               {isOdontologo && (
                 <Odontogram
                   patientId={patient.id}
                   patientName={`${patient.nombres} ${patient.apellidos}`}
+                  active={tab === "odontograma"}
                 />
               )}
             </div>
 
-            <div className={tab === "radiografias" ? "h-full overflow-hidden" : "hidden"}>
+            <div hidden={tab !== "radiografias"}>
               {isOdontologo && (
                 <PacienteArchivosTab patient={patient} mode="radiografias" />
               )}
             </div>
 
-            <div className={tab === "documentos" ? "h-full overflow-hidden" : "hidden"}>
+            <div hidden={tab !== "documentos"}>
               <PacienteArchivosTab patient={patient} mode="documentos" />
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -2765,19 +2767,29 @@ export default function PacientePerfil() {
 
   const isOdontologo = role === "ODONTOLOGO"
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const urlPatientId = searchParams.get("pacienteId")
 
   const urlCitaId = searchParams.get("citaId")
 
-  const urlTab = searchParams.get("tab") as Tab | null
+  const urlTab = permittedPatientTab(role, searchParams.get("tab"))
 
   const urlAtender = searchParams.get("atender") === "true"
 
   const [patients, setPatients] = useState<Patient[]>([])
 
-  const [selId, setSelId] = useState<string>(urlPatientId || "")
+  const [selectedId, setSelectedId] = useState("")
+  const selId = urlPatientId || selectedId
+
+  function selectPatient(id: string) {
+    setSelectedId(id)
+    if (urlPatientId || urlCitaId || searchParams.has("tab") || urlAtender) {
+      const next = new URLSearchParams(searchParams)
+      for (const key of ["pacienteId", "citaId", "tab", "atender"]) next.delete(key)
+      setSearchParams(next, { replace: true })
+    }
+  }
 
   const [search, setSearch] = useState("")
 
@@ -2873,15 +2885,11 @@ export default function PacientePerfil() {
 
         setPatients(mapped)
 
-        if (urlPatientId && mapped.some((p) => p.id === urlPatientId)) {
-          setSelId(urlPatientId)
-        } else if (!selId || !mapped.some((p) => p.id === selId)) {
-          setSelId(mapped[0].id)
-        }
+        setSelectedId(current => mapped.some((p) => p.id === current) ? current : mapped[0].id)
       } else {
         setPatients([])
 
-        setSelId("")
+        setSelectedId("")
       }
     } catch (err: any) {
       console.error("Error al consultar /api/v1/patients:", err)
@@ -2911,7 +2919,7 @@ export default function PacientePerfil() {
     return matchSearch && matchFilter
   })
 
-  const sel = patients.find((p) => p.id === selId) || patients[0]
+  const sel = patients.find((p) => p.id === selId)
 
   async function addPatient(data: PatientFormData) {
     setIsSaving(true)
@@ -3012,7 +3020,7 @@ export default function PacientePerfil() {
 
       setPatients((ps) => [np, ...ps])
 
-      setSelId(np.id)
+      selectPatient(np.id)
 
       showToast(`✓ Paciente registrado exitosamente (ID: #${created.id})`)
 
@@ -3183,7 +3191,7 @@ export default function PacientePerfil() {
   }
 
   return (
-    <div className="flex h-full relative">
+    <div className="relative flex min-h-full flex-col lg:h-full lg:flex-row">
       {/* Toast notification */}
       {toastMessage && (
         <div className="absolute top-4 right-4 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs flex items-center gap-2 border border-slate-700 animate-bounce">
@@ -3201,7 +3209,7 @@ export default function PacientePerfil() {
       )}
 
       {/* Sidebar de Pacientes */}
-      <aside className="w-64 shrink-0 flex flex-col border-r border-slate-200 bg-white">
+      <aside className="w-full max-h-64 shrink-0 flex flex-col border-r border-slate-200 bg-white lg:w-56 lg:max-h-none xl:w-64">
         {/* Status header */}
         <div className="px-3 pt-2.5 pb-1 flex items-center justify-between border-b border-slate-50">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -3302,7 +3310,7 @@ export default function PacientePerfil() {
             visible.map((p) => (
               <button
                 key={p.id}
-                onClick={() => setSelId(p.id)}
+                onClick={() => selectPatient(p.id)}
                 className={`w-full text-left px-4 py-3 border-b border-slate-50 transition-all flex items-center gap-2.5 cursor-pointer ${
                   selId === p.id
                     ? "bg-cyan-50 border-l-2 border-l-cyan-500"
@@ -3355,6 +3363,7 @@ export default function PacientePerfil() {
       {/* Detalle del paciente seleccionado */}
       {sel ? (
         <PatientDetail
+          key={sel.id}
           patient={sel}
           onUpdate={handleUpdatePatient}
           onArchive={handleArchivePatient}
@@ -3362,7 +3371,7 @@ export default function PacientePerfil() {
           onLinked={handlePatientLinked}
           initialTab={urlTab || undefined}
           initialCitaId={urlCitaId || undefined}
-          autoAtender={urlAtender}
+          autoAtender={urlAtender && isOdontologo}
         />
       ) : (
         <div className="flex-1 flex items-center justify-center p-8 text-center text-slate-400">

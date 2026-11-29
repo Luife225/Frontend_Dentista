@@ -649,7 +649,7 @@ export default function AgendarCitaModal({
           )}
 
           {/* 1. Selector de Paciente */}
-          <div>
+          <div data-corovoz="appt-field-patient">
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-semibold text-slate-700">
                 Paciente <span className="text-rose-500">*</span>
@@ -705,7 +705,7 @@ export default function AgendarCitaModal({
           </div>
 
           {/* 2. Selector de Odontólogo */}
-          <div>
+          <div data-corovoz="appt-field-doctor">
             <label className="text-xs font-semibold text-slate-700 block mb-1">
               Odontólogo Responsable <span className="text-rose-500">*</span>
             </label>
@@ -758,7 +758,7 @@ export default function AgendarCitaModal({
             </div>
 
             {/* Fecha (Regla 1: min=hoy, max=hoy+90, advertencia domingo) */}
-            <div>
+            <div data-corovoz="appt-field-date">
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Fecha de la Cita <span className="text-rose-500">*</span>
               </label>
@@ -827,7 +827,7 @@ export default function AgendarCitaModal({
             {!isSunday && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 {/* Hora Inicio (Selector Dinámico de Franjas) */}
-                <div>
+                <div data-corovoz="appt-field-time">
                   <label className="text-xs font-semibold text-slate-700 block mb-1">
                     Hora de Inicio <span className="text-rose-500">*</span>
                   </label>
@@ -918,7 +918,7 @@ export default function AgendarCitaModal({
             </div>
 
             {/* Modalidad Radio Buttons */}
-            <div>
+            <div data-corovoz="appt-field-modality">
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Modalidad de Atención
               </label>
@@ -1059,7 +1059,7 @@ export default function AgendarCitaModal({
           )}
 
           {/* 5. Motivo de Consulta */}
-          <div>
+          <div data-corovoz="appt-field-reason">
             <label className="text-xs font-semibold text-slate-700 block mb-1">
               Motivo de Consulta
             </label>
@@ -1131,6 +1131,7 @@ export default function AgendarCitaModal({
             <button
               type="submit"
               form={formId}
+              data-corovoz="appt-btn-submit"
               disabled={
                 isSubmitting ||
                 loadingData ||

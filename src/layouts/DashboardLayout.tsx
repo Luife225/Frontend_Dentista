@@ -4,6 +4,7 @@ import { useAuth, type Role } from '../contexts/AuthContext'
 import { MODULE_ROLES, type ModuleId } from '../routes/moduleAccess'
 import { getUnreadCount } from '../services/notificationService'
 import AIAssistant from '../components/features/AIAssistant'
+import CoroVozStageOverlay from '../components/features/CoroVozStageOverlay'
 import AgendarCitaModal from '../components/agenda/AgendarCitaModal'
 import { CoroVozProvider, useCoroVoz } from '../contexts/CoroVozContext'
 import coronixLogo from '../imports/coronixLogoData'
@@ -259,7 +260,7 @@ export default function DashboardLayout() {
 }
 
 function DashboardContent() {
-  const { appointmentDraft, editAppointment, closeAppointment } = useCoroVoz()
+  const { appointmentDraft, editAppointment, closeAppointment, stage, clearStage } = useCoroVoz()
   const { role, logout, user } = useAuth()
 
   const navigate = useNavigate()
@@ -410,6 +411,7 @@ function DashboardContent() {
                     return (
                       <button
                         key={item.id}
+                        data-corovoz={`nav-${item.id}`}
                         onClick={() => navigate(item.route)}
                         title={collapsed ? item.label : undefined}
                         className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm transition-all relative ${
@@ -609,6 +611,7 @@ function DashboardContent() {
       </div>
 
       {/* El asistente aplica los permisos de cada modo */}
+      <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />
     </div>
   )
 }

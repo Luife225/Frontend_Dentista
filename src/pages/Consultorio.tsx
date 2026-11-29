@@ -921,6 +921,7 @@ function TabUsuarios() {
           </select>
 
           <button
+            data-corovoz="consultorio-btn-new-user"
             onClick={() => {
               setEditUser(null)
 
@@ -1695,6 +1696,7 @@ export default function Consultorio() {
         {tabs.map((t) => (
           <button
             key={t.id}
+            data-corovoz={`consultorio-tab-${t.id}`}
             onClick={() => setTab(t.id)}
             className={`px-4 py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
               tab === t.id

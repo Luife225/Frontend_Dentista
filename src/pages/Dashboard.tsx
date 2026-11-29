@@ -76,12 +76,14 @@ export default function Dashboard() {
         </div>
         <div className="flex gap-2">
           <button
+            data-corovoz="dashboard-btn-agenda"
             onClick={() => navigate('/app/agenda')}
             className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-white hover:bg-slate-50 transition-colors font-medium shadow-sm"
           >
             Ver agenda
           </button>
           <button
+            data-corovoz="dashboard-btn-pacientes"
             onClick={() => navigate('/app/pacientes')}
             className="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 transition-colors shadow-sm"
           >
@@ -138,7 +140,7 @@ export default function Dashboard() {
           )}
 
           {/* Stats - Indicadores reales de BD (sin ingresos ficticios ni series fijas) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div data-corovoz="dashboard-stats" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider" style={{ fontFamily: 'Outfit' }}>
                 Citas hoy
@@ -185,7 +187,7 @@ export default function Dashboard() {
           {/* Timeline + Right column */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Today's timeline */}
-            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+            <div data-corovoz="dashboard-timeline" className="lg:col-span-2 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="font-semibold text-slate-900" style={{ fontFamily: 'Outfit' }}>
                   Agenda de hoy ({summary.citasHoy.length})

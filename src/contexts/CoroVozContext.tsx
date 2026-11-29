@@ -3,6 +3,8 @@ import type { CoroVozAgendaContext, CoroVozAppointmentDraft, DentalProposal } fr
 import { updateAppointmentSession } from '../utils/coroVozAppointment'
 import type { PatientQuestion } from '../utils/coroVozConversation'
 import type { DentalDialog, DentalDraft } from '../utils/coroVozDentalDialog'
+import { findCoroVozElement } from '../utils/coroVozDomRegistry'
+import type { CoroVozStageState } from '../components/features/CoroVozStageOverlay'
 
 interface GeneralMemory {
   patientId: string | null
@@ -50,7 +52,12 @@ interface CoroVozContextValue {
   appointmentRevision: RefObject<number>
   applyAppointment: (draft: unknown, expectedRevision: number) => boolean
   editAppointment: (patch: Partial<CoroVozAppointmentDraft>) => void
+  openAssistedAppointment: (initial?: Partial<CoroVozAppointmentDraft>) => void
   closeAppointment: () => void
+  stage: CoroVozStageState
+  pointToTarget: (targetId: string, caption?: string) => Promise<boolean>
+  clickTarget: (targetId: string, caption?: string, triggerDomClick?: boolean) => Promise<boolean>
+  clearStage: () => void
 }
 
 const CoroVozContext = createContext<CoroVozContextValue | null>(null)
@@ -69,6 +76,50 @@ export function CoroVozProvider({ children }: { children: ReactNode }) {
   const [appointmentDraft, setAppointmentDraft] = useState<CoroVozAppointmentDraft | null>(null)
   const appointmentRef = useRef<CoroVozAppointmentDraft | null>(null)
   const appointmentRevision = useRef(0)
+  const [stage, setStage] = useState<CoroVozStageState>({ active: false, targetId: null, caption: '', clickSeq: 0 })
+
+  const openAssistedAppointment = useCallback((initial?: Partial<CoroVozAppointmentDraft>) => {
+    const base: CoroVozAppointmentDraft = {
+      patientId: null,
+      dentistId: null,
+      date: null,
+      time: null,
+      modality: 'PRESENCIAL',
+      reason: '',
+      ...(appointmentRef.current || {}),
+      ...(initial || {}),
+    }
+    appointmentRevision.current += 1
+    appointmentRef.current = base
+    setAppointmentDraft(base)
+  }, [])
+
+  const pointToTarget = useCallback(async (targetId: string, caption = '') => {
+    setStage(prev => ({ active: true, targetId, caption, clickSeq: prev.clickSeq }))
+    for (let i = 0; i < 12; i++) {
+      if (findCoroVozElement(targetId)) {
+        await new Promise(resolve => window.setTimeout(resolve, 420))
+        return true
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 75))
+    }
+    return false
+  }, [])
+
+  const clickTarget = useCallback(async (targetId: string, caption = '', triggerDomClick = false) => {
+    const found = await pointToTarget(targetId, caption)
+    setStage(prev => ({ ...prev, active: true, targetId, caption, clickSeq: prev.clickSeq + 1 }))
+    await new Promise(resolve => window.setTimeout(resolve, 240))
+    if (triggerDomClick) {
+      const el = findCoroVozElement(targetId)
+      el?.click()
+    }
+    return found
+  }, [pointToTarget])
+
+  const clearStage = useCallback(() => {
+    setStage({ active: false, targetId: null, caption: '', clickSeq: 0 })
+  }, [])
   const applyAppointment = useCallback((value: unknown, expectedRevision: number) => {
     const current = { draft: appointmentRef.current, revision: appointmentRevision.current }
     const next = updateAppointmentSession(current, { type: 'response', value, expectedRevision })
@@ -102,8 +153,9 @@ export function CoroVozProvider({ children }: { children: ReactNode }) {
     }
   }, [])
   const value = useMemo(() => ({ target, register, memory, dentalMemory, patient, registerPatient,
-    appointmentDraft, appointmentRevision, applyAppointment, editAppointment, closeAppointment }),
-  [target, register, patient, registerPatient, appointmentDraft, applyAppointment, editAppointment, closeAppointment])
+    appointmentDraft, appointmentRevision, applyAppointment, editAppointment, openAssistedAppointment, closeAppointment,
+    stage, pointToTarget, clickTarget, clearStage }),
+  [target, register, patient, registerPatient, appointmentDraft, applyAppointment, editAppointment, openAssistedAppointment, closeAppointment, stage, pointToTarget, clickTarget, clearStage])
   return <CoroVozContext.Provider value={value}>{children}</CoroVozContext.Provider>
 }
 

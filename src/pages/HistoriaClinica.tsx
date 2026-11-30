@@ -15,6 +15,11 @@ import {
   type BackendPatientDto,
 } from "../services/patientService"
 
+import {
+  evaluateClinicalAllergyAlert,
+  getWhatsAppPostOpUrl,
+} from "../services/notificationInnovations"
+
 import { useAuth } from "../contexts/AuthContext"
 
 import type {
@@ -1103,7 +1108,7 @@ export default function HistoriaClinica({
 
   autoOpenNew?: boolean
 }) {
-  const { role } = useAuth()
+  const { role, user } = useAuth()
 
   const isOdontologo = role === "ODONTOLOGO"
 
@@ -1276,6 +1281,14 @@ export default function HistoriaClinica({
 
     return p?.numeroDocumento || activeEncounter?.pacienteNumeroDocumento || ""
   }, [propPatientDoc, patientList, selectedPatientId, activeEncounter])
+
+  const currentPatient = useMemo(() => {
+    return patientList.find((pt) => String(pt.id) === selectedPatientId)
+  }, [patientList, selectedPatientId])
+
+  const allergyAlert = useMemo(() => {
+    return evaluateClinicalAllergyAlert(currentPatient?.alergias)
+  }, [currentPatient?.alergias])
 
   const newCitaId =
     autoOpenNew &&
@@ -1778,7 +1791,7 @@ export default function HistoriaClinica({
               </div>
 
               {/* Botones de Acción */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 {activeEncounter.estado === "BORRADOR" ? (
                   <>
                     <button
@@ -1825,10 +1838,46 @@ export default function HistoriaClinica({
                       />
                       Imprimir
                     </button>
+                    <a
+                      href={getWhatsAppPostOpUrl(
+                        currentPatient?.nombres || currentPatientName,
+                        currentPatient?.telefono,
+                        user?.nombres ? `${user.nombres} ${user.apellidos || ''}`.trim() : (activeEncounter?.odontologoNombreCompleto || 'Dr(a). Tratante'),
+                        activeVersion?.recetasPrescripciones || activeVersion?.procedimientos
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-1.5 border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                      title="Enviar recomendaciones post-tratamiento por WhatsApp con 1-clic"
+                    >
+                      <span>💬 Cuidados Post-Op</span>
+                    </a>
                   </>
                 )}
               </div>
             </div>
+
+            {/* ── SEMÁFORO CLÍNICO: ALERTA DE SEGURIDAD DEL PACIENTE (FARMACOVIGILANCIA) ── */}
+            {allergyAlert.hasCriticalAllergy && (
+              <div className="bg-rose-50 border-b-2 border-rose-300 px-5 py-3 flex items-start gap-3 animate-in fade-in duration-200">
+                <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
+                  ⚠️
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-bold text-rose-900 tracking-wide uppercase">
+                      {allergyAlert.warningTitle}
+                    </h4>
+                    <span className="text-[10px] font-bold bg-rose-200 text-rose-900 px-1.5 py-0.2 rounded-full">
+                      Riesgo Vital
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-rose-800 mt-0.5 leading-snug">
+                    {allergyAlert.warningAdvice}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Selector de versiones históricas si hay más de 1 versión */}
             {activeEncounter.versiones.length > 1 && (

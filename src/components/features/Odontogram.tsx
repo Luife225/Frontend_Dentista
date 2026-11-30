@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   getCurrentOdontogram,
   getOdontogramHistory,
@@ -9,6 +9,10 @@ import {
   type HallazgoDto,
 } from '../../services/odontogramService'
 import { useAuth } from '../../contexts/AuthContext'
+import { useOptionalCoroVoz } from '../../contexts/CoroVozContext'
+import type { DentalProposal } from '../../services/coroVozService'
+import { applyDentalFinding } from '../../utils/coroVozDental'
+import { normalizeCoroVoz } from '../../utils/coroVozConversation'
 
 export type FaceCode = 'OCLUSAL' | 'VESTIBULAR' | 'LINGUAL' | 'MESIAL' | 'DISTAL' | 'GENERAL'
 
@@ -36,9 +40,10 @@ interface OdontogramProps {
   patientId: string
   patientName?: string
   readOnly?: boolean
+  active?: boolean
 }
 
-export default function Odontogram({ patientId, patientName, readOnly: propReadOnly = false }: OdontogramProps) {
+export default function Odontogram({ patientId, patientName, readOnly: propReadOnly = false, active = true }: OdontogramProps) {
   const { role } = useAuth()
   const isOdontologo = role === 'ODONTOLOGO'
 
@@ -64,6 +69,82 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
   const isViewingHistorical = Boolean(selectedHistoricalVersion && selectedHistoricalVersion.id !== version?.id)
   const isConfirmed = displayedVersion?.estado === 'CONFIRMADO'
   const isReadOnly = propReadOnly || !isOdontologo || isConfirmed || isViewingHistorical
+  const coroVoz = useOptionalCoroVoz()
+  const registerCoroVoz = coroVoz?.register
+  const [voiceChanges, setVoiceChanges] = useState(false)
+  const findingsRef = useRef(findingsMap)
+  findingsRef.current = findingsMap
+  const canDictate = active && !isReadOnly && !isLoading && !isSaving && !errorMessage && version?.pacienteId === patientId
+  const canDictateRef = useRef(false)
+  canDictateRef.current = canDictate
+  const saveDraftRef = useRef<(() => Promise<boolean>) | null>(null)
+  const saveVoiceDraft = useCallback(async () => {
+    if (!canDictateRef.current) return false
+    return (await saveDraftRef.current?.()) ?? false
+  }, [])
+
+  const describeVoiceChange = useCallback((proposal: DentalProposal) => {
+    const map = findingsRef.current
+    const affected = proposal.surface === 'GENERAL'
+      ? [...map.keys()].some(key => key.startsWith(`${proposal.piece}:`))
+      : map.has(`${proposal.piece}:${proposal.surface}`) || map.has(`${proposal.piece}:GENERAL`)
+    if (proposal.condition === 'SANO') return affected
+      ? 'Marcar sano quitará los hallazgos de esa pieza o cara al confirmar. En modo automático también se guardará el borrador.'
+      : 'Esta pieza o cara ya aparece sana. No hay hallazgos que quitar.'
+    return affected
+      ? 'Esta propuesta sustituirá marcas existentes de esa pieza o cara. Revisa la condición antes de confirmar.'
+      : 'Se agregará al borrador. En modo automático se guardará al decir confirmar; en modo manual usa Guardar borrador.'
+  }, [])
+
+  const applyVoiceFinding = useCallback((proposal: DentalProposal) => {
+    const validPiece = [...UPPER_ARCH, ...LOWER_ARCH].includes(proposal.piece)
+    const validFace = ['GENERAL', 'OCLUSAL', 'VESTIBULAR', 'LINGUAL', 'MESIAL', 'DISTAL'].includes(proposal.surface)
+    const validCondition = Object.prototype.hasOwnProperty.call(CONDITIONS_MAP, proposal.condition)
+    if (!canDictateRef.current || !validPiece || !validFace || !validCondition) return false
+    if (proposal.condition === 'EXTRAIDO' && proposal.surface !== 'GENERAL') return false
+    const next = applyDentalFinding(findingsRef.current, proposal)
+    findingsRef.current = next
+    setFindingsMap(next)
+    setSelectedTooth(proposal.piece)
+    setSelectedFace(proposal.surface)
+    setVoiceChanges(true)
+    return true
+  }, [])
+
+  useEffect(() => {
+    if (!active || !registerCoroVoz || !isOdontologo || version?.pacienteId !== patientId) return
+    return registerCoroVoz({
+      key: `${patientId}:${version?.id || 'new'}`,
+      patientId,
+      patientName: patientName || 'Paciente seleccionado',
+      selectedPiece: selectedTooth,
+      editable: Boolean(canDictate),
+      describe: describeVoiceChange,
+      query: text => {
+        const normalized = normalizeCoroVoz(text)
+        if (!/\b(que|cuales|muestra|muestrame|abre|ver|observaciones|informacion)\b/.test(normalized)) return null
+        if (isLoading || errorMessage || version?.pacienteId !== patientId) return 'Espera a que se cargue el odontograma autorizado del paciente.'
+        if (/\b(ausentes|extraidos|faltan)\b/.test(normalized)) {
+          const pieces = [...new Set([...findingsRef.current.entries()].filter(([, finding]) => finding.condition === 'EXTRAIDO').map(([key]) => key.split(':')[0]))]
+          return pieces.length ? `Piezas registradas como extraídas en la versión en pantalla: ${pieces.join(', ')}.` : 'No hay piezas registradas como extraídas en esta versión. Esto no confirma que todas estén presentes.'
+        }
+        const match = normalized.match(/\b(?:pieza|diente)\s+(\d{2})\b/)
+        if (!match) return null
+        const entries = [...findingsRef.current.entries()].filter(([key]) => key.startsWith(`${match[1]}:`))
+        if (![...UPPER_ARCH, ...LOWER_ARCH].includes(Number(match[1]))) return 'Indica una pieza válida del odontograma abierto.'
+        setSelectedTooth(Number(match[1]))
+        return entries.length ? `Pieza ${match[1]} en la versión en pantalla: ${entries.map(([key, finding]) => `${key.split(':')[1].toLowerCase()}, ${CONDITIONS_MAP[finding.condition]?.label || finding.condition}${finding.note ? `. Observación: ${finding.note}` : ', sin observaciones registradas'}`).join('; ')}.` : `No hay hallazgos ni observaciones registrados para la pieza ${match[1]} en esta versión.`
+      },
+      select: piece => {
+        if (![...UPPER_ARCH, ...LOWER_ARCH].includes(piece)) return false
+        setSelectedTooth(piece)
+        setSelectedFace(null)
+        return true
+      },
+      apply: applyVoiceFinding,
+      save: saveVoiceDraft,
+    })
+  }, [active, registerCoroVoz, patientId, patientName, version?.id, version?.pacienteId, selectedTooth, canDictate, describeVoiceChange, applyVoiceFinding, saveVoiceDraft, isOdontologo, isLoading, errorMessage])
 
   const showToast = (msg: string, isErr = false) => {
     if (isErr) {
@@ -136,6 +217,7 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
       setHistory(hist)
 
       populateFindingsFromVersion(current)
+      setVoiceChanges(false)
     } catch (err: any) {
       console.error('Error al cargar odontograma:', err)
       setErrorMessage(err.message || 'Error al cargar odontograma del paciente')
@@ -144,9 +226,24 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
     }
   }, [patientId])
 
+  const loadedPatient = useRef<string | null>(null)
   useEffect(() => {
-    loadOdontogram()
-  }, [loadOdontogram])
+    if (active && loadedPatient.current !== patientId) {
+      loadedPatient.current = patientId
+      void loadOdontogram()
+    }
+  }, [active, patientId, loadOdontogram])
+
+  useEffect(() => {
+    const handleExternalUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ patientId?: string }>).detail
+      if (!detail?.patientId || String(detail.patientId) === String(patientId)) {
+        loadOdontogram()
+      }
+    }
+    window.addEventListener('coronyx:odontogram-updated', handleExternalUpdate)
+    return () => window.removeEventListener('coronyx:odontogram-updated', handleExternalUpdate)
+  }, [patientId, loadOdontogram])
 
   // Obtener condición de una cara
   const getConditionForFace = (piece: number, face: FaceCode): string => {
@@ -217,11 +314,11 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
 
   // Guardar borrador en el servidor
   const handleSaveDraft = async () => {
-    if (!version || isReadOnly) return
+    if (!version || isReadOnly || isSaving) return false
     setIsSaving(true)
     try {
       const hallazgosPayload: HallazgoDto[] = []
-      findingsMap.forEach((val, key) => {
+      findingsRef.current.forEach((val, key) => {
         const [pieceStr, face] = key.split(':')
         hallazgosPayload.push({
           codigoPiezaDental: parseInt(pieceStr, 10),
@@ -233,13 +330,18 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
 
       const updated = await saveOdontogramDraft(patientId, { hallazgos: hallazgosPayload })
       setVersion(updated)
+      setVoiceChanges(false)
       showToast('✓ Borrador de odontograma guardado correctamente')
+      return true
     } catch (err: any) {
       showToast(err.message || 'Error al guardar borrador', true)
+      return false
     } finally {
       setIsSaving(false)
     }
   }
+
+  saveDraftRef.current = handleSaveDraft
 
   // Confirmar versión (inmutable)
   const handleConfirmVersion = async () => {
@@ -386,6 +488,11 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
   return (
     <div className="p-5 space-y-5">
       {/* Toast notifications */}
+      {voiceChanges && (
+        <div role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          CoroVoz agregó cambios al borrador en pantalla. Pulsa <strong>Guardar borrador</strong> para conservarlos.
+        </div>
+      )}
       {errorMessage && (
         <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center justify-between">
           <span>⚠️ {errorMessage}</span>
@@ -403,7 +510,7 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
         <div className="flex items-center gap-3">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-bold text-slate-800 text-base" style={{ fontFamily: 'Outfit' }}>
                 Odontograma 2D {patientName ? `— ${patientName}` : ''}
               </h2>
@@ -432,7 +539,7 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isViewingHistorical && (
             <button
               onClick={handleReturnToCurrent}
@@ -441,7 +548,6 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
               <span>↩ Volver a v{version?.numeroVersion} (Actual)</span>
             </button>
           )}
-
           {history.length > 1 && (
             <button
               onClick={() => setShowHistoryModal(true)}
@@ -603,7 +709,7 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
           </div>
 
           {!isReadOnly && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleApplyGeneral}
                 className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
@@ -625,7 +731,7 @@ export default function Odontogram({ patientId, patientName, readOnly: propReadO
       {/* History Modal */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 p-5 space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-full flex flex-col border border-slate-100 p-5 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="font-bold text-slate-800 text-base" style={{ fontFamily: 'Outfit' }}>

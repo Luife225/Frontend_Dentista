@@ -755,11 +755,18 @@ export interface AutomationLiveStatus {
   recentDispatches: LiveDispatchEntry[]
 }
 
+function isLocalDevBrowser(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  )
+}
+
 export async function fetchAutomationStatus(): Promise<AutomationLiveStatus> {
   try {
     return await apiClient<AutomationLiveStatus>('/reminders/automation-status')
   } catch {
-    // Si el backend aún no reinició, consultamos directamente el puente local 8092 si está encendido
+    // Solo en desarrollo local consultamos el puente 8092 directo para evitar avisos Mixed-Content/PNA en HTTPS (Railway)
     let bridge: AutomationLiveStatus['whatsappBridge'] = {
       serviceOnline: false,
       connected: false,
@@ -767,13 +774,15 @@ export async function fetchAutomationStatus(): Promise<AutomationLiveStatus> {
       qrDataUrl: null,
       gatewayUrl: 'http://127.0.0.1:8092',
     }
-    try {
-      const r = await fetch('http://127.0.0.1:8092/status')
-      if (r.ok) {
-        const j = await r.json()
-        bridge = { ...bridge, ...j, serviceOnline: true }
-      }
-    } catch {}
+    if (isLocalDevBrowser()) {
+      try {
+        const r = await fetch('http://127.0.0.1:8092/status')
+        if (r.ok) {
+          const j = await r.json()
+          bridge = { ...bridge, ...j, serviceOnline: true }
+        }
+      } catch {}
+    }
     return {
       pilotoAutomaticoActivo: true,
       intervaloSegundos: 45,
@@ -856,8 +865,8 @@ export async function runZeroClickTestSend(payload: {
       body: JSON.stringify(payload),
     })
   } catch {
-    // Fallback directo al microservicio WhatsApp local si el backend Spring aún no se reinició
-    if (payload.telefono) {
+    // Fallback directo al microservicio WhatsApp local únicamente en localhost
+    if (payload.telefono && isLocalDevBrowser()) {
       try {
         const digits = payload.telefono.replace(/\D/g, '')
         const normalized = digits.length === 9 ? `51${digits}` : digits
@@ -880,7 +889,7 @@ export async function runZeroClickTestSend(payload: {
     }
     return {
       emailSent: false,
-      emailError: 'Reinicia el servidor Spring Boot para aplicar los nuevos endpoints de automatización.',
+      emailError: 'No se pudo conectar con el servidor de automatización.',
       whatsappSent: false,
       whatsappError: 'Verifica que whatsapp-service esté activo y vinculado.',
     }
@@ -891,6 +900,8 @@ export async function disconnectWhatsappBridge(): Promise<void> {
   try {
     await apiClient('/reminders/whatsapp-bridge/logout', { method: 'POST' })
   } catch {
-    await fetch('http://127.0.0.1:8092/logout', { method: 'POST' }).catch(() => {})
+    if (isLocalDevBrowser()) {
+      await fetch('http://127.0.0.1:8092/logout', { method: 'POST' }).catch(() => {})
+    }
   }
 }

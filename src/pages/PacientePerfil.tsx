@@ -2910,11 +2910,11 @@ export default function PacientePerfil() {
   }, [])
 
   useEffect(() => {
-    if (urlPatientId) {
-      setSelId(urlPatientId)
+    if (urlPatientId || urlTab || urlAtender) {
+      if (urlPatientId) setSelectedId(urlPatientId)
       setViewMode("ficha")
     }
-  }, [urlPatientId, urlAtender])
+  }, [urlPatientId, urlTab, urlAtender])
 
   const visible = patients.filter((p) => {
     const matchSearch =
@@ -3263,7 +3263,7 @@ export default function PacientePerfil() {
               compactHeader={true}
               onOpenNewPatientModal={() => setShowNewModal(true)}
               onSelectPatientProfile={(pid) => {
-                setSelId(pid)
+                selectPatient(pid)
                 setViewMode("ficha")
               }}
             />

@@ -15,6 +15,8 @@ export type CoroVozTargetId =
   | 'dashboard-timeline'
   | 'dashboard-btn-agenda'
   | 'dashboard-btn-pacientes'
+  | 'consultorio-tab-piloto'
+  | 'consultorio-tab-recordatorios'
   | 'consultorio-tab-usuarios'
   | 'consultorio-btn-new-user'
   | 'consultorio-tab-clinica'
@@ -116,6 +118,18 @@ export const COROVOZ_TARGETS: Record<CoroVozTargetId, CoroVozTargetMeta> = {
     label: 'Acceso a Directorio de Pacientes',
     route: '/app/dashboard',
     description: 'Botón directo para buscar o registrar pacientes.',
+  },
+  'consultorio-tab-piloto': {
+    id: 'consultorio-tab-piloto',
+    label: 'Pestaña Piloto Automático 24/7',
+    route: '/app/consultorio',
+    description: 'Panel del motor autónomo de recordatorios por WhatsApp (QR) y correo SMTP con invitaciones de calendario.',
+  },
+  'consultorio-tab-recordatorios': {
+    id: 'consultorio-tab-recordatorios',
+    label: 'Pestaña Mensajes y Plantillas',
+    route: '/app/consultorio',
+    description: 'Estudio de plantillas dinámicas para recordatorios preventivos, confirmaciones y fidelización.',
   },
   'consultorio-tab-usuarios': {
     id: 'consultorio-tab-usuarios',

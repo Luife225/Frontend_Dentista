@@ -131,7 +131,7 @@ export default function AppRouter() {
           }
         />
 
-        {/* Notificaciones: Odontólogo y Recepcionista */}
+        {/* Notificaciones y Recordatorios CRM: Equipo Clínico y Administración */}
         <Route
           path="notificaciones"
           element={

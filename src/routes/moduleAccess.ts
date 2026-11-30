@@ -10,7 +10,7 @@ export const MODULE_ROLES: Record<ModuleId, Role[]> = {
   pacientes: [...staff, 'SUPER_ADMIN'],
   caja: staff,
   teleodontologia: ['ODONTOLOGO'],
-  notificaciones: ['ODONTOLOGO', 'RECEPCIONISTA'],
+  notificaciones: [...staff, 'SUPER_ADMIN'],
   inventario: ['RECEPCIONISTA', 'ADMIN_CLINICA'],
   consultorio: ['ADMIN_CLINICA'],
   solicitudes: [...staff, 'SUPER_ADMIN', 'PACIENTE'],

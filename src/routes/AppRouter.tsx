@@ -129,11 +129,11 @@ export default function AppRouter() {
           }
         />
 
-        {/* Notificaciones: Odontólogo y Recepcionista */}
+        {/* Notificaciones y Recordatorios CRM: Equipo Clínico y Administración */}
         <Route
           path="notificaciones"
           element={
-            <ProtectedRoute allowedRoles={["ODONTOLOGO", "RECEPCIONISTA"]}>
+            <ProtectedRoute allowedRoles={["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA", "SUPER_ADMIN"]}>
               <Notificaciones />
             </ProtectedRoute>
           }

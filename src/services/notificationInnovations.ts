@@ -29,17 +29,76 @@ export interface CitaNotificationData {
   doctorNombre: string
   fecha: string
   hora: string
+  servicio?: string
   consultorio?: string
   modalidad?: string
   enlaceMeet?: string | null
   sedeNombre?: string
 }
 
+function readCustomClinicCfg(): { nombreNegocio: string; direccion: string; ladaPais: string } {
+  try {
+    const raw = localStorage.getItem('coronyx_messaging_settings_v2')
+    if (raw) {
+      const p = JSON.parse(raw)
+      return {
+        nombreNegocio: p.nombreNegocio || 'Coronyx Dental',
+        direccion: p.direccion || 'Av. Los Frutales 124, La Molina (Lima)',
+        ladaPais: p.ladaPais || '51',
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    nombreNegocio: 'Coronyx Dental',
+    direccion: 'Av. Los Frutales 124, La Molina (Lima)',
+    ladaPais: '51',
+  }
+}
+
+function readCustomScenarioTemplate(scenarioId: string): string | null {
+  try {
+    const raw = localStorage.getItem('coronyx_smart_templates_v2')
+    if (!raw) return null
+    const arr = JSON.parse(raw)
+    if (Array.isArray(arr)) {
+      const found = arr.find((x) => x.id === scenarioId)
+      if (found?.mensajeWhatsApp) return String(found.mensajeWhatsApp)
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 export function getWhatsAppReminderUrl(data: CitaNotificationData): string {
   const phone = formatPeruvianPhone(data.pacienteTelefono)
   const isVirtual = data.modalidad === 'VIRTUAL' || !!data.enlaceMeet
+  const cfg = readCustomClinicCfg()
+  const customTpl = readCustomScenarioTemplate('CITA_PROXIMA')
 
-  let mensaje = `Hola *${data.pacienteNombre.trim()}*, te saludamos de *Coronyx Dental* 🦷.\n\n`
+  if (customTpl) {
+    const firstName = data.pacienteNombre.trim().split(/\s+/)[0] || data.pacienteNombre.trim()
+    let compiled = customTpl
+      .replace(/\{cliente\}/gi, data.pacienteNombre.trim())
+      .replace(/\{paciente\}/gi, data.pacienteNombre.trim())
+      .replace(/\{nombre\}/gi, firstName)
+      .replace(/\{servicio\}/gi, data.servicio || 'Consulta Odontológica')
+      .replace(/\{doctor\}/gi, data.doctorNombre)
+      .replace(/\{fecha\}/gi, data.fecha)
+      .replace(/\{hora\}/gi, data.hora)
+      .replace(/\{negocio\}/gi, data.sedeNombre || cfg.nombreNegocio)
+      .replace(/\{clinica\}/gi, data.sedeNombre || cfg.nombreNegocio)
+      .replace(/\{direccion\}/gi, cfg.direccion)
+
+    if (isVirtual && data.enlaceMeet && !compiled.includes(data.enlaceMeet)) {
+      compiled += `\n\n🔗 *Enlace Teleconsulta:* ${data.enlaceMeet}`
+    }
+    return `https://wa.me/${phone}?text=${encodeURIComponent(compiled)}`
+  }
+
+  let mensaje = `Hola *${data.pacienteNombre.trim()}*, te saludamos de *${data.sedeNombre || cfg.nombreNegocio}* 🦷.\n\n`
   mensaje += `Te recordamos tu cita odontológica programada:\n`
   mensaje += `📅 *Fecha:* ${data.fecha}\n`
   mensaje += `⏰ *Hora:* ${data.hora}\n`
@@ -49,9 +108,9 @@ export function getWhatsAppReminderUrl(data: CitaNotificationData): string {
     mensaje += `💻 *Modalidad:* Teleodontología (Virtual)\n`
     mensaje += `🔗 *Enlace de acceso Google Meet:* ${data.enlaceMeet}\n`
   } else {
-    mensaje += `📍 *Lugar:* ${data.sedeNombre || 'Centro Odontológico Especializado Coronyx'}`
+    mensaje += `📍 *Lugar:* ${data.sedeNombre || cfg.nombreNegocio}`
     if (data.consultorio) mensaje += ` — ${data.consultorio}`
-    mensaje += `\n📍 *Ubicación:* Av. Los Frutales 124, La Molina (Lima)\n`
+    mensaje += `\n📍 *Ubicación:* ${cfg.direccion}\n`
   }
 
   mensaje += `\n_Por favor responde con *CONFIRMO* para asegurar tu turno._\n`

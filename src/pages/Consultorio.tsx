@@ -1,4 +1,6 @@
 import DoctorAbsences from "../components/agenda/DoctorAbsences"
+import ReminderStudioPanel from "../components/features/ReminderStudioPanel"
+import AutomationPilotPanel from "../components/features/AutomationPilotPanel"
 
 import { useState, useEffect } from "react"
 
@@ -2039,12 +2041,16 @@ function TabIntegraciones() {
 
 // ── Main: Consultorio ─────────────────────────────────────────────────────────
 
-type ConsultTab = "usuarios" | "clinica" | "horarios" | "integraciones"
+type ConsultTab = "piloto" | "usuarios" | "clinica" | "horarios" | "recordatorios" | "integraciones"
 
 export default function Consultorio() {
-  const [tab, setTab] = useState<ConsultTab>("usuarios")
+  const [tab, setTab] = useState<ConsultTab>("piloto")
 
   const tabs: { id: ConsultTab ;label: string }[] = [
+    { id: "piloto", label: "🤖 Piloto Automático 24/7" },
+
+    { id: "recordatorios", label: "💬 Mensajes y Plantillas" },
+
     { id: "usuarios", label: "Usuarios y roles" },
 
     { id: "clinica", label: "Datos del consultorio" },
@@ -2057,12 +2063,12 @@ export default function Consultorio() {
   return (
     <div className="flex h-full flex-col">
       {/* Sub-nav */}
-      <div className="bg-white border-b border-slate-100 px-5 flex gap-1 shrink-0">
+      <div className="bg-white border-b border-slate-100 px-5 flex gap-1 shrink-0 overflow-x-auto">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-4 py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`px-4 py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               tab === t.id
                 ? "border-cyan-500 text-cyan-700"
                 : "border-transparent text-slate-500 hover:text-slate-700"
@@ -2075,6 +2081,8 @@ export default function Consultorio() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-5">
+        {tab === "piloto" && <AutomationPilotPanel />}
+        {tab === "recordatorios" && <ReminderStudioPanel />}
         {tab === "usuarios" && <TabUsuarios />}
         {tab === "clinica" && <TabClinica />}
         {tab === "horarios" && (

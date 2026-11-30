@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom"
 
 import ProtectedRoute from "./ProtectedRoute"
+import { MODULE_ROLES } from "./moduleAccess"
 
 import PublicRoute from "./PublicRoute"
 
@@ -85,23 +86,26 @@ export default function AppRouter() {
       <Route
         path="/app"
         element={
-          <ProtectedRoute
-            allowedRoles={["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA", "SUPER_ADMIN", "PACIENTE"]}
-          >
+          <ProtectedRoute allowedRoles={MODULE_ROLES.solicitudes}>
             <DashboardLayout />
           </ProtectedRoute>
         }
       >
         <Route index element={<Navigate to="dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
+        <Route
+          path="dashboard"
+          element={
+            <ProtectedRoute allowedRoles={MODULE_ROLES.dashboard}>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Agenda clínica: Odontólogo, Recepcionista, Administrador de Clínica y Soporte */}
         <Route
           path="agenda"
           element={
-            <ProtectedRoute
-              allowedRoles={["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA", "SUPER_ADMIN"]}
-            >
+            <ProtectedRoute allowedRoles={MODULE_ROLES.agenda}>
               <Agenda />
             </ProtectedRoute>
           }
@@ -111,9 +115,7 @@ export default function AppRouter() {
         <Route
           path="pacientes"
           element={
-            <ProtectedRoute
-              allowedRoles={["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA", "SUPER_ADMIN"]}
-            >
+            <ProtectedRoute allowedRoles={MODULE_ROLES.pacientes}>
               <PacientePerfil />
             </ProtectedRoute>
           }
@@ -123,17 +125,17 @@ export default function AppRouter() {
         <Route
           path="teleodontologia"
           element={
-            <ProtectedRoute allowedRoles={["ODONTOLOGO"]}>
+            <ProtectedRoute allowedRoles={MODULE_ROLES.teleodontologia}>
               <Teleodontologia />
             </ProtectedRoute>
           }
         />
 
-        {/* Notificaciones: Odontólogo y Recepcionista */}
+        {/* Notificaciones y Recordatorios CRM: Equipo Clínico y Administración */}
         <Route
           path="notificaciones"
           element={
-            <ProtectedRoute allowedRoles={["ODONTOLOGO", "RECEPCIONISTA"]}>
+            <ProtectedRoute allowedRoles={MODULE_ROLES.notificaciones}>
               <Notificaciones />
             </ProtectedRoute>
           }
@@ -143,19 +145,17 @@ export default function AppRouter() {
         <Route
           path="inventario"
           element={
-            <ProtectedRoute allowedRoles={["RECEPCIONISTA", "ADMIN_CLINICA"]}>
+            <ProtectedRoute allowedRoles={MODULE_ROLES.inventario}>
               <Inventario />
             </ProtectedRoute>
           }
         />
 
-        {/* Caja y finanzas: Odontólogo y Administrador de Clínica */}
+        {/* Caja operativa del personal clínico */}
         <Route
           path="caja"
           element={
-            <ProtectedRoute
-              allowedRoles={["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA"]}
-            >
+            <ProtectedRoute allowedRoles={MODULE_ROLES.caja}>
               <Caja />
             </ProtectedRoute>
           }
@@ -165,7 +165,7 @@ export default function AppRouter() {
         <Route
           path="consultorio"
           element={
-            <ProtectedRoute allowedRoles={["ADMIN_CLINICA"]}>
+            <ProtectedRoute allowedRoles={MODULE_ROLES.consultorio}>
               <Consultorio />
             </ProtectedRoute>
           }

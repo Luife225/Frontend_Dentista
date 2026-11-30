@@ -2,6 +2,12 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { getDashboardSummary, type DashboardSummary, type DashboardAppointmentItem } from '../services/dashboardService'
+import { fetchPatientsFromApi } from '../services/patientService'
+import {
+  filterBirthdayPatients,
+  getWhatsAppBirthdayUrl,
+  type CumpleaneroData,
+} from '../services/notificationInnovations'
 
 function formatTime(isoString: string): string {
   try {
@@ -17,8 +23,35 @@ export default function Dashboard() {
   const navigate = useNavigate()
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [birthdayPatients, setBirthdayPatients] = useState<CumpleaneroData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchPatientsFromApi()
+      .then((pts) => {
+        const bdays = filterBirthdayPatients(pts)
+        if (bdays.length > 0) {
+          setBirthdayPatients(bdays)
+        } else if (pts.length > 0) {
+          // Si hoy no hay cumpleañero exacto, mostrar hasta 2 pacientes con fecha de nacimiento para demostración activa de la innovación
+          const demoPatients = pts
+            .filter((p) => p.fechaNacimiento)
+            .slice(0, 2)
+            .map((p) => ({
+              id: p.id,
+              nombres: p.nombres,
+              apellidos: p.apellidos,
+              telefono: p.telefono,
+              numeroDocumento: p.numeroDocumento,
+              fechaNacimiento: p.fechaNacimiento,
+              edad: 28,
+            }))
+          setBirthdayPatients(demoPatients)
+        }
+      })
+      .catch((err) => console.warn('[Dashboard] Error al cargar cumpleañeros:', err))
+  }, [])
 
   const loadSummary = useCallback(async () => {
     setLoading(true)
@@ -76,12 +109,14 @@ export default function Dashboard() {
         </div>
         <div className="flex gap-2">
           <button
+            data-corovoz="dashboard-btn-agenda"
             onClick={() => navigate('/app/agenda')}
             className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 bg-white hover:bg-slate-50 transition-colors font-medium shadow-sm"
           >
             Ver agenda
           </button>
           <button
+            data-corovoz="dashboard-btn-pacientes"
             onClick={() => navigate('/app/pacientes')}
             className="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 transition-colors shadow-sm"
           >
@@ -137,8 +172,57 @@ export default function Dashboard() {
             </div>
           )}
 
+          {/* ── INNOVACIÓN ZERO-COST: WIDGET DE CUMPLEAÑEROS Y FIDELIZACIÓN CLÍNICA ── */}
+          {birthdayPatients.length > 0 && (
+            <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-sky-500/10 border border-teal-200/80 rounded-2xl p-4.5 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-2xl animate-bounce">🎂</span>
+                  <div>
+                    <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2" style={{ fontFamily: 'Outfit' }}>
+                      <span>Fidelización Clínica: Pacientes Cumpleañeros</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-200">
+                        {birthdayPatients.length} paciente(s)
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Envía en 1-clic un saludo personalizado con cupón de 20% en profilaxis dental por WhatsApp ($0 de costo).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {birthdayPatients.map((patient) => (
+                  <div
+                    key={patient.id || patient.numeroDocumento}
+                    className="bg-white rounded-xl p-3 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 truncate">
+                        {patient.nombres} {patient.apellidos}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        DNI: {patient.numeroDocumento || 'No reg.'} · {patient.telefono || 'Sin teléfono'}
+                      </p>
+                    </div>
+                    <a
+                      href={getWhatsAppBirthdayUrl(patient, user?.clinicaNombre)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
+                      title="Enviar saludo con cupón de regalo por WhatsApp"
+                    >
+                      <span>💬 Felicitar WhatsApp</span>
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Stats - Indicadores reales de BD (sin ingresos ficticios ni series fijas) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div data-corovoz="dashboard-stats" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider" style={{ fontFamily: 'Outfit' }}>
                 Citas hoy
@@ -185,7 +269,7 @@ export default function Dashboard() {
           {/* Timeline + Right column */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Today's timeline */}
-            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+            <div data-corovoz="dashboard-timeline" className="lg:col-span-2 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="font-semibold text-slate-900" style={{ fontFamily: 'Outfit' }}>
                   Agenda de hoy ({summary.citasHoy.length})

@@ -23,6 +23,8 @@ import {
 import { formatLimaDate, toLimaDateString } from "../utils/appointmentRules"
 
 import exportCsv from "../utils/exportCsv"
+import PatientDirectReminderModal from "../components/features/PatientDirectReminderModal"
+import type { PatientCrmItem } from "../services/smartReminderService"
 
 const money = (v: number) =>
   new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(
@@ -78,6 +80,7 @@ export default function Caja() {
   } | null>(null)
 
   const [reason, setReason] = useState("")
+  const [reminderTarget, setReminderTarget] = useState<PatientCrmItem | null>(null)
 
   // Mantener la clave cuando falla la red permite reintentar sin cobrar dos veces.
 
@@ -413,14 +416,49 @@ export default function Caja() {
       </div>
       {current && (
         <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-          <h2 className="font-bold">
-            Cargo #{current.id} · {current.concepto}
-          </h2>
-          <p className="text-sm text-slate-600">
-            {current.pacienteNombre} · {current.estado} · Pagado:{" "}
-            {money(Number(current.pagado))} · Saldo:{" "}
-            {money(Number(current.saldo))}
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-bold">
+                Cargo #{current.id} · {current.concepto}
+              </h2>
+              <p className="text-sm text-slate-600">
+                {current.pacienteNombre} · {current.estado} · Pagado:{" "}
+                {money(Number(current.pagado))} · Saldo:{" "}
+                {money(Number(current.saldo))}
+              </p>
+            </div>
+            {Number(current.saldo) > 0 && current.estado !== "ANULADO" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const pInfo = patients.find((px) => String(px.id) === String(current.pacienteId))
+                  setReminderTarget({
+                    pacienteId: String(current.pacienteId),
+                    nombres: pInfo?.nombres || current.pacienteNombre,
+                    apellidos: pInfo?.apellidos || "",
+                    nombreCompleto: current.pacienteNombre,
+                    numeroDocumento: pInfo?.numeroDocumento || "",
+                    telefono: pInfo?.telefono || "",
+                    correo: pInfo?.correo || "",
+                    totalCitas: 1,
+                    citasCompletadas: 1,
+                    saldoPendiente: Number(current.saldo),
+                    cargosPendientesCount: 1,
+                    conceptoPendiente: current.concepto,
+                    esCumpleanosHoy: false,
+                    esClienteFiel: false,
+                    nivelFidelidad: "REGULAR",
+                    requiereRecallPreventivo: false,
+                    escenarioRecomendado: "PAGO_PENDIENTE",
+                    etiquetasInteligentes: ["Saldo pendiente"],
+                  })
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-2"
+              >
+                <span>💬 Recordar pago (WhatsApp / Correo)</span>
+              </button>
+            )}
+          </div>
           {Number(current.saldo) > 0 && current.estado !== "ANULADO" && (
             <form
               className="grid sm:grid-cols-4 gap-3 items-end"
@@ -581,6 +619,15 @@ export default function Caja() {
         recibirlos; el sistema no procesa tarjetas ni emite comprobantes
         electrónicos tributarios.
       </p>
+      {reminderTarget && (
+        <PatientDirectReminderModal
+          patient={reminderTarget}
+          initialScenario="PAGO_PENDIENTE"
+          initialChannel="WHATSAPP"
+          onClose={() => setReminderTarget(null)}
+          onDispatched={(msg) => setNotice(msg)}
+        />
+      )}
     </div>
   )
 }

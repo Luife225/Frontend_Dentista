@@ -1,884 +1,752 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import CoroVozIcon from './CoroVozIcon'
+import CoroVozMascot from './CoroVozMascot'
+import { resolveMascotState } from '../../utils/coroVozMascot'
+import './CoroVozAssistant.css'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+import { coroVozDestination } from '../../utils/coroVozNavigation'
+import { permittedPatientTab } from '../../routes/moduleAccess'
+import { useCoroVoz } from '../../contexts/CoroVozContext'
+import useCoroVozSpeech from '../../hooks/useCoroVozSpeech'
+import { useCoroVozLiveCall } from '../../hooks/useCoroVozLiveCall'
+import { appointmentRequestPatient, mergeAppointmentReply } from '../../utils/coroVozAppointment'
+import { askCoroVoz, interpretDentalCommand, reviseDentalCommand, type CoroVozAnswer, type DentalProposal } from '../../services/coroVozService'
+import { dentalField, dentalFieldAction, describeDentalDraft, dentalDraftFragment, FIELD_LABELS, type DentalDialog, type DentalDraft, type DentalField } from '../../utils/coroVozDentalDialog'
+import { normalizeCoroVoz, mergeDentalDictation, stripSendCommand, isCoroVozControl, dentalVoiceControl, coroVozChoiceIndex, resolvePatientReply, isPatientConfirmation, isDentalRecordQuestion, isModuleNavigation, type PatientQuestion } from '../../utils/coroVozConversation'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+type Mode = 'general' | 'odontograma' | 'llamada' | null
+interface Pending { finding: DentalProposal; targetKey: string }
+const LABELS: Record<string, string> = { SANO: 'Sano', CARIES: 'Caries', RESTAURADO: 'Restauración', CORONA: 'Corona', EXTRAIDO: 'Extraído', ENDODONCIA: 'Endodoncia', IMPLANTE: 'Implante', FRACTURA: 'Fractura' }
 
-type AIMode = null | 'general' | 'odontograma'
+export default function AIAssistant({ onClose, onOpen, expanded = true }: { onClose?: () => void; onOpen?: () => void; expanded?: boolean }) {
+  const { role } = useAuth()
+  const canUseOdontogram = Boolean(permittedPatientTab(role, 'odontograma'))
+  const navigate = useNavigate()
+  const { target, memory, dentalMemory, patient, appointmentDraft, appointmentRevision, applyAppointment, closeAppointment } = useCoroVoz()
+  const targetRef = useRef(target)
+  targetRef.current = target
+  const [mode, setMode] = useState<Mode>('general')
+  const [input, setInput] = useState('')
+  const [lastPrompt, setLastPrompt] = useState('')
+  const [message, setMessage] = useState('')
+  const [answer, setAnswer] = useState<CoroVozAnswer | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const pendingRef = useRef<Pending | null>(null)
+  const [workingDraft, setWorkingDraftState] = useState<DentalDraft | null>(null)
+  const draftRef = useRef<DentalDraft | null>(null)
+  function setWorkingDraft(value: DentalDraft | null) { draftRef.current = value; setWorkingDraftState(value) }
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const [readAloud, setReadAloud] = useState(false)
+  const readAloudRef = useRef(false)
+  const [activationSound, setActivationSound] = useState(true)
+  const [selectedOption, setSelectedOption] = useState('')
+  const [responseError, setResponseError] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
+  const [acknowledgedSpeechError, setAcknowledgedSpeechError] = useState('')
+  const [dentalFragment, setDentalFragment] = useState('')
+  const fragmentRef = useRef('')
+  const [dentalKey, setDentalKey] = useState('')
+  const [dentalPiece, setDentalPiece] = useState<number | null>(null)
+  const [dentalOptions, setDentalOptions] = useState<{ value: string; label: string }[]>([])
+  const [dialog, setDialogState] = useState<DentalDialog | null>(null)
+  const dialogRef = useRef<DentalDialog | null>(null)
+  function setDialog(value: DentalDialog | null) { dialogRef.current = value; setDialogState(value) }
+  const [selectedPatient, setSelectedPatient] = useState<string | null>(memory.current.patientId)
+  const [selectedPatientName, setSelectedPatientName] = useState(memory.current.patientName)
+  const [patientQuestion, setPatientQuestion] = useState<PatientQuestion | null>(memory.current.question)
+  const [appointmentQuestion, setAppointmentQuestion] = useState(memory.current.appointment)
+  const [conversation, setConversation] = useState(memory.current.turns)
+  const [agendaContext, setAgendaContext] = useState(memory.current.agendaContext)
+  const requestRef = useRef<AbortController | null>(null)
+  const generationRef = useRef(0)
+  const proposalForm = dialog?.draft || pending?.finding || workingDraft
+  const awaitingDentalReply = mode === 'odontograma' && Boolean(proposalForm || dentalFragment)
+  const speech = useCoroVozSpeech(handleVoice, awaitingDentalReply, { activationSound: readAloud && activationSound })
+  const liveCall = useCoroVozLiveCall()
+  const visibleSpeechError = speech.error === acknowledgedSpeechError ? '' : speech.error
 
-// General mode phases
-type GeneralPhase = 'idle' | 'listening' | 'processing' | 'response'
-
-// Odontograma mode phases
-type OdontoPhase = 'idle' | 'asking-pieza' | 'listening-pieza' | 'confirming-pieza' | 'asking-condicion' | 'listening-condicion' | 'confirming-condicion' | 'asking-obs' | 'listening-obs' | 'confirming-obs' | 'asking-more' | 'summary' | 'saved'
-
-interface OdontoPieza {
-  numero: string
-  condicion: string
-  condicionColor: string
-  observacion: string
-}
-
-// ─── Tooth condition map ──────────────────────────────────────────────────────
-
-const CONDICIONES: Record<string, { label: string; color: string; bgClass: string }> = {
-  caries:       { label: 'Caries',        color: '#FCA5A5', bgClass: 'bg-rose-100 text-rose-700 border-rose-200' },
-  restaurado:   { label: 'Restaurado',    color: '#93C5FD', bgClass: 'bg-blue-100 text-blue-700 border-blue-200' },
-  extraido:     { label: 'Extraído',      color: '#6B7280', bgClass: 'bg-slate-200 text-slate-700 border-slate-300' },
-  corona:       { label: 'Corona',        color: '#FCD34D', bgClass: 'bg-amber-100 text-amber-700 border-amber-200' },
-  tratamiento:  { label: 'Tratamiento',   color: '#A78BFA', bgClass: 'bg-violet-100 text-violet-700 border-violet-200' },
-}
-
-// ─── Demo data ────────────────────────────────────────────────────────────────
-
-const GENERAL_DEMO = {
-  question: '¿Cómo registro una extracción en el odontograma?',
-  fragments: [
-    'Para registrar una extracción en el odontograma, sigue estos pasos:',
-    '\n\n**1.** Ve a la sección de **Pacientes** y selecciona el paciente.',
-    '\n**2.** Abre la pestaña **Odontograma** en su perfil.',
-    '\n**3.** Haz clic en la pieza dental que fue extraída.',
-    '\n**4.** En el panel de estado, selecciona el color gris etiquetado como **"Extraído"**.',
-    '\n**5.** La pieza se marcará con una ✕ indicando la extracción.',
-    '\n\nTambién puedes usar el modo **Odontograma por voz** del asistente para dictarlo directamente.',
-  ],
-  delays: [400, 900, 1400, 1900, 2400, 2900, 3400],
-  targetView: 'odontograma',
-  targetLabel: 'Ir al Odontograma',
-}
-
-const ODONTO_DEMO_PIEZAS: { numero: string; condicion: string; obs: string }[] = [
-  { numero: '14', condicion: 'caries', obs: 'Cara oclusal, profundidad moderada.' },
-  { numero: '36', condicion: 'tratamiento', obs: 'Endodoncia previa, control necesario.' },
-]
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function SvgIcon({ d, className = 'w-4 h-4' }: { d: string; className?: string }) {
-  return (
-    <svg className={`${className} shrink-0`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-      <path d={d} />
-    </svg>
-  )
-}
-
-function MicIcon({ className = 'w-4 h-4', fill = false }: { className?: string; fill?: boolean }) {
-  return fill
-    ? <svg className={className} fill="currentColor" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3zM19 10v2a7 7 0 01-14 0v-2H3v2a9 9 0 008 8.94V23h2v-2.06A9 9 0 0021 12v-2h-2z"/></svg>
-    : <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z M19 10v2a7 7 0 01-14 0v-2 M12 19v4m-4 0h8"/></svg>
-}
-
-// ─── Waveform ─────────────────────────────────────────────────────────────────
-
-function Waveform() {
-  return (
-    <div className="flex items-end justify-center gap-0.5 h-8">
-      {Array.from({ length: 20 }).map((_, i) => (
-        <div key={i} className="w-0.5 bg-rose-400 rounded-full wave-bar"
-          style={{ height: `${20 + Math.random() * 60}%`, animationDelay: `${i * 0.04}s` }} />
-      ))}
-    </div>
-  )
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
-
-export default function AIAssistant({ onClose }: { onClose?: () => void }) {
-  const [mode, setMode] = useState<AIMode>(null)
-
-  // ─── General mode state ──────────────────────────────────────────────────
-  const [gPhase, setGPhase] = useState<GeneralPhase>('idle')
-  const [gTranscript, setGTranscript] = useState('')
-  const [gResponse, setGResponse] = useState('')
-  const [gTyping, setGTyping] = useState(false)
-
-  // ─── Odontograma mode state ──────────────────────────────────────────────
-  const [oPhase, setOPhase] = useState<OdontoPhase>('idle')
-  const [oPiezas, setOPiezas] = useState<OdontoPieza[]>([])
-  const [oCurrentPieza, setOCurrentPieza] = useState('')
-  const [oCurrentCondicion, setOCurrentCondicion] = useState('')
-  const [oCurrentObs, setOCurrentObs] = useState('')
-  const [oLiveText, setOLiveText] = useState('')
-  const [oDemoIdx, setODemoIdx] = useState(0)
-
-  const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([])
+  useEffect(() => { if (!speech.error) setAcknowledgedSpeechError('') }, [speech.error])
 
   useEffect(() => {
-    return () => { timeoutsRef.current.forEach(t => clearTimeout(t)) }
-  }, [])
-
-  function clearTimeouts() {
-    timeoutsRef.current.forEach(t => clearTimeout(t))
-    timeoutsRef.current = []
-  }
-
-  // ─── Mode selection ──────────────────────────────────────────────────────
-
-  function selectMode(m: AIMode) {
-    setMode(m)
-    if (m === 'general') { setGPhase('idle'); setGTranscript(''); setGResponse('') }
-    if (m === 'odontograma') { setOPhase('idle'); setOPiezas([]); setODemoIdx(0) }
-  }
-
-  function backToModeSelect() {
-    clearTimeouts()
-    setMode(null)
-    setGPhase('idle'); setGTranscript(''); setGResponse('')
-    setOPhase('idle'); setOPiezas([]); setODemoIdx(0)
-    setOCurrentPieza(''); setOCurrentCondicion(''); setOCurrentObs('')
-    setOLiveText('')
-  }
-
-  // ─── GENERAL MODE ────────────────────────────────────────────────────────
-
-  function gStartListening() {
-    setGTranscript('')
-    setGPhase('listening')
-    clearTimeouts()
-    // Simulate transcription of the demo question
-    const words = GENERAL_DEMO.question.split(' ')
-    words.forEach((w, i) => {
-      const t = setTimeout(() => {
-        setGTranscript(prev => prev + (prev ? ' ' : '') + w)
-      }, 300 + i * 200)
-      timeoutsRef.current.push(t)
-    })
-    const t = setTimeout(() => { setGPhase('processing') }, 300 + words.length * 200 + 500)
-    timeoutsRef.current.push(t)
-  }
-
-  function gStopListening() {
-    clearTimeouts()
-    setGPhase('processing')
-  }
+    memory.current = { patientId: selectedPatient, patientName: selectedPatientName, question: patientQuestion,
+      appointment: appointmentQuestion, turns: conversation, agendaContext }
+  }, [memory, selectedPatient, selectedPatientName, patientQuestion, appointmentQuestion, conversation, agendaContext])
 
   useEffect(() => {
-    if (gPhase === 'processing') {
-      setGResponse('')
-      setGTyping(true)
-      const t = setTimeout(() => {
-        setGPhase('response')
-        // Type out response fragments
-        GENERAL_DEMO.fragments.forEach((frag, i) => {
-          const tt = setTimeout(() => {
-            setGResponse(prev => prev + frag)
-            if (i === GENERAL_DEMO.fragments.length - 1) setGTyping(false)
-          }, GENERAL_DEMO.delays[i])
-          timeoutsRef.current.push(tt)
-        })
-      }, 1200)
-      timeoutsRef.current.push(t)
+    cancelRequest()
+    speech.stop()
+    setSelectedPatient(patient?.id || null)
+    setSelectedPatientName(patient?.name || '')
+    setPatientQuestion(null)
+    setAnswer(null)
+    setAgendaContext(null)
+  }, [patient?.id, speech.stop])
+
+  useEffect(() => {
+    if (mode === 'llamada') return
+    if (canUseOdontogram && target?.key) changeMode('odontograma')
+    else if (mode === 'odontograma') changeMode('general')
+  }, [target?.key, canUseOdontogram, mode])
+
+  function clearVisualFeedback() { setResponseError(false); setSuccessMessage(''); setAcknowledgedSpeechError(speech.error) }
+  function markSuccess(label: string) { setResponseError(false); setSuccessMessage(label) }
+  function markFailure() { setSuccessMessage(''); setResponseError(true) }
+
+  // Feedback lasts briefly after speech finishes, including when automatic listening
+  // takes priority. An old confirmation must never reappear after stopping the mic.
+  useEffect(() => {
+    if (!successMessage || speech.speaking) return
+    const timer = window.setTimeout(() => setSuccessMessage(''), 2200)
+    return () => window.clearTimeout(timer)
+  }, [successMessage, speech.speaking])
+
+  function clearFragment() { fragmentRef.current = ''; setDentalFragment(''); setDentalOptions([]) }
+  function handleVoice(text: string, reviewOnly: boolean) {
+    const control = isCoroVozControl(text) || mode === 'odontograma' && (!!dentalFieldAction(text) || !!dialogRef.current)
+    if (reviewOnly) {
+      setInput(previous => `${previous} ${text}`.trim())
+      setMessage('Dictado detenido y micrófono apagado. Revisa el texto, complétalo si hace falta y pulsa Enviar.')
+      return
     }
-  }, [gPhase])
-
-  // ─── ODONTOGRAMA MODE ───────────────────────────────────────────────────
-
-  function oStartForm() {
-    setOPiezas([])
-    setODemoIdx(0)
-    setOCurrentPieza(''); setOCurrentCondicion(''); setOCurrentObs('')
-    setOPhase('asking-pieza')
+    const next = control ? text : stripSendCommand(text)
+    if (mode === 'general' && answer?.suggestions?.length && coroVozChoiceIndex(next, answer.suggestions.length) != null) {
+      void handleInput(next)
+      return
+    }
+    void handleInput(control || !input.trim() ? next : mode === 'odontograma' ? mergeDentalDictation(input, next) : `${input} ${next}`)
   }
 
-  function oListenForField(field: 'pieza' | 'condicion' | 'obs') {
-    setOLiveText('')
-    clearTimeouts()
+  function clearPending() { pendingRef.current = null; setPending(null); setWorkingDraft(null) }
+  function respond(text: string) {
+    setMessage(text)
+    if (readAloudRef.current) speech.speak(text)
+  }
 
-    const demo = ODONTO_DEMO_PIEZAS[oDemoIdx] || ODONTO_DEMO_PIEZAS[0]
-    let text = ''
-    let nextPhase: OdontoPhase = 'confirming-pieza'
+  function repeatDictation() {
+    clearVisualFeedback()
+    const finding = dialogRef.current?.draft || pendingRef.current?.finding || draftRef.current
+    const text = finding ? describeDentalDraft(finding) : fragmentRef.current ? `Propuesta incompleta: ${fragmentRef.current}. Faltan datos antes de confirmar.` : 'No hay una propuesta pendiente para repetir.'
+    setMessage(text)
+    speech.speak(text)
+  }
 
-    if (field === 'pieza') {
-      text = demo.numero
-      nextPhase = 'confirming-pieza'
-      setOPhase('listening-pieza')
-    } else if (field === 'condicion') {
-      text = CONDICIONES[demo.condicion]?.label || demo.condicion
-      nextPhase = 'confirming-condicion'
-      setOPhase('listening-condicion')
+  function choosePart(action: 'edit' | 'remove', field?: DentalField | 'all') {
+    clearVisualFeedback()
+    setInput('')
+    const draft = dialogRef.current?.draft || pendingRef.current?.finding || draftRef.current
+    if (action === 'remove' && field === 'all') {
+      clearPending(); clearFragment(); setDialog(null); setInput('')
+      markSuccess('Propuesta descartada')
+      respond('Propuesta completa descartada. Puedes dictar un nuevo hallazgo.'); return
+    }
+    if (!draft) { respond('Primero dicta un hallazgo para poder editar o eliminar sus partes.'); return }
+    if (!field || field === 'all') {
+      setDialog({ action, draft })
+      respond(action === 'edit' ? '¿Qué parte quieres editar: diente, condición, observación o cara?' : '¿Qué quieres eliminar: diente, condición, observación, cara o todo?')
+      return
+    }
+    if (action === 'edit') {
+      setDialog({ action, field, draft }); setInput(''); setDentalOptions([])
+      respond(`Di solo ${field === 'note' ? 'la nueva observación' : field === 'condition' ? 'la nueva condición' : field === 'surface' ? 'la nueva cara' : 'el nuevo número de diente'}. Conservaré los demás datos de la propuesta.`)
+      return
+    }
+    const next: DentalDraft = { ...draft, [field]: field === 'note' ? '' : field === 'surface' ? 'GENERAL' : null }
+    if (!next.piece || !next.condition) {
+      clearPending(); fragmentRef.current = dentalDraftFragment(next); setDentalFragment(fragmentRef.current)
+      setWorkingDraft(next); setDialog(null); setDentalOptions([])
+      respond(`Se eliminó ${FIELD_LABELS[field]} de la propuesta. Puedes seguir completando sus campos; pieza y condición son necesarias para confirmar.`)
     } else {
-      text = demo.obs
-      nextPhase = 'confirming-obs'
-      setOPhase('listening-obs')
+      const updated = { finding: next as DentalProposal, targetKey: targetRef.current!.key }
+      pendingRef.current = updated; setPending(updated); setDialog(null)
+      respond(`${field === 'note' ? 'Observación eliminada.' : 'Cara eliminada; se propone el diente completo, cara general.'} ${describeDentalDraft(next)} Confirma, edita o elimina.`)
     }
-
-    // Simulate typing
-    const words = text.split(' ')
-    words.forEach((w, i) => {
-      const t = setTimeout(() => {
-        setOLiveText(prev => prev + (prev ? ' ' : '') + w)
-      }, 400 + i * 250)
-      timeoutsRef.current.push(t)
-    })
-    const t = setTimeout(() => { setOPhase(nextPhase) }, 400 + words.length * 250 + 600)
-    timeoutsRef.current.push(t)
   }
 
-  function oStopListening() {
-    clearTimeouts()
-    if (oPhase === 'listening-pieza') setOPhase('confirming-pieza')
-    else if (oPhase === 'listening-condicion') setOPhase('confirming-condicion')
-    else if (oPhase === 'listening-obs') setOPhase('confirming-obs')
-  }
-
-  function oConfirmPieza() {
-    setOCurrentPieza(oLiveText)
-    setOLiveText('')
-    setOPhase('asking-condicion')
-  }
-
-  function oConfirmCondicion() {
-    const matchedKey = Object.keys(CONDICIONES).find(k =>
-      CONDICIONES[k].label.toLowerCase() === oLiveText.toLowerCase()
-    ) || 'caries'
-    setOCurrentCondicion(matchedKey)
-    setOLiveText('')
-    setOPhase('asking-obs')
-  }
-
-  function oConfirmObs() {
-    setOCurrentObs(oLiveText)
-    setOLiveText('')
-    // Save the piece
-    const condInfo = CONDICIONES[oCurrentCondicion] || CONDICIONES.caries
-    setOPiezas(prev => [...prev, {
-      numero: oCurrentPieza,
-      condicion: oCurrentCondicion,
-      condicionColor: condInfo.color,
-      observacion: oLiveText,
-    }])
-    setOPhase('asking-more')
-  }
-
-  function oSkipObs() {
-    const condInfo = CONDICIONES[oCurrentCondicion] || CONDICIONES.caries
-    setOPiezas(prev => [...prev, {
-      numero: oCurrentPieza,
-      condicion: oCurrentCondicion,
-      condicionColor: condInfo.color,
-      observacion: '',
-    }])
-    setOLiveText('')
-    setOPhase('asking-more')
-  }
-
-  function oAddAnother() {
-    setODemoIdx(i => i + 1)
-    setOCurrentPieza(''); setOCurrentCondicion(''); setOCurrentObs('')
-    setOLiveText('')
-    setOPhase('asking-pieza')
-  }
-
-  function oGoToSummary() {
-    setOPhase('summary')
-  }
-
-  function oRemovePieza(idx: number) {
-    setOPiezas(prev => prev.filter((_, i) => i !== idx))
-  }
-
-  function oSave() {
-    setOPhase('saved')
-    setTimeout(() => backToModeSelect(), 2200)
-  }
-
-  // ─── Shared header ──────────────────────────────────────────────────────
-
-  function getHeaderInfo() {
-    if (!mode) return { title: 'Asistente IA', subtitle: 'Selecciona un modo', icon: 'idle', color: 'bg-slate-700' }
-    if (mode === 'general') {
-      if (gPhase === 'idle') return { title: 'Modo General', subtitle: 'Pregunta lo que necesites', icon: 'idle', color: 'bg-cyan-700' }
-      if (gPhase === 'listening') return { title: 'Escuchando...', subtitle: 'Di tu pregunta con claridad', icon: 'listening', color: 'bg-rose-500' }
-      if (gPhase === 'processing') return { title: 'Procesando...', subtitle: 'La IA está preparando la respuesta', icon: 'processing', color: 'bg-amber-500' }
-      return { title: 'Respuesta', subtitle: 'Aquí tienes la explicación', icon: 'response', color: 'bg-cyan-600' }
+  async function replacePart(text: string, current: DentalDialog) {
+    if (!current.field || !targetRef.current?.editable) return
+    clearVisualFeedback()
+    const controller = new AbortController(); requestRef.current = controller
+    const generation = ++generationRef.current, targetKey = targetRef.current.key
+    busyRef.current = true; setBusy(true); speech.pause(true); setInput('')
+    try {
+      const choice = coroVozChoiceIndex(text, dentalOptions.length)
+      const result = await reviseDentalCommand(choice == null ? text : dentalOptions[choice].value, current.field, current.draft, controller.signal)
+      if (generation !== generationRef.current || targetKey !== targetRef.current?.key) return
+      if (result.incomplete && result.draft) {
+        clearPending(); setWorkingDraft(result.draft); setDialog(null)
+        fragmentRef.current = result.fragment; setDentalFragment(result.fragment); setDentalOptions(result.suggestions || [])
+        respond(`${describeDentalDraft(result.draft)} Puedes seguir completando condición, observación o cara.`); return
+      }
+      if (!result.understood || !result.proposal) { setDentalOptions(result.suggestions || []); if (!result.suggestions?.length) markFailure(); respond(result.message); return }
+      const next = { finding: result.proposal, targetKey }
+      pendingRef.current = next; setPending(next); setWorkingDraft(null); setDialog(null); clearFragment()
+      setDentalPiece(next.finding.piece); targetRef.current?.select(next.finding.piece)
+      respond(`${describeDentalDraft(next.finding)} Confirma, edita o elimina.`)
+    } catch (error) {
+      if (generation === generationRef.current) { setResponseError(true); respond(error instanceof Error ? error.message : 'No se pudo editar la propuesta.') }
+    } finally {
+      if (generation === generationRef.current) { busyRef.current = false; setBusy(false); requestRef.current = null; speech.pause(false) }
     }
-    // odontograma
-    if (oPhase === 'idle') return { title: 'Modo Odontograma', subtitle: 'Registra hallazgos por voz', icon: 'idle', color: 'bg-violet-600' }
-    if (oPhase.startsWith('listening')) return { title: 'Escuchando...', subtitle: 'Habla con claridad', icon: 'listening', color: 'bg-rose-500' }
-    if (oPhase.startsWith('confirming')) return { title: 'Confirma', subtitle: '¿Es correcto?', icon: 'confirm', color: 'bg-cyan-600' }
-    if (oPhase === 'summary') return { title: 'Resumen', subtitle: `${oPiezas.length} pieza${oPiezas.length !== 1 ? 's' : ''} registrada${oPiezas.length !== 1 ? 's' : ''}`, icon: 'summary', color: 'bg-violet-600' }
-    if (oPhase === 'saved') return { title: '¡Guardado!', subtitle: 'Odontograma actualizado', icon: 'saved', color: 'bg-emerald-500' }
-    return { title: 'Odontograma', subtitle: 'Dictado guiado', icon: 'idle', color: 'bg-violet-600' }
   }
 
-  const header = getHeaderInfo()
-
-  // Current odontogram step indicator
-  function oGetStepLabel(): string {
-    if (oPhase.includes('pieza')) return 'Paso 1 de 3: Pieza dental'
-    if (oPhase.includes('condicion')) return 'Paso 2 de 3: Condición'
-    if (oPhase.includes('obs')) return 'Paso 3 de 3: Observación'
-    if (oPhase === 'asking-more') return 'Pieza completada'
-    return ''
+  function cancelRequest() {
+    generationRef.current++
+    requestRef.current?.abort()
+    busyRef.current = false
+    setBusy(false)
   }
 
-  // ─── Render ─────────────────────────────────────────────────────────────
+  useEffect(() => () => { requestRef.current?.abort(); generationRef.current++ }, [])
+
+  useEffect(() => {
+    if (mode !== 'odontograma') return
+    clearVisualFeedback()
+    cancelRequest()
+    speech.stop()
+    const saved = dentalMemory.current?.targetKey === target?.key ? dentalMemory.current : null
+    setDentalKey(target?.key || '')
+    pendingRef.current = saved?.pending || null; setPending(pendingRef.current)
+    setWorkingDraft(saved?.draft || null)
+    fragmentRef.current = saved?.fragment || ''; setDentalFragment(fragmentRef.current)
+    setDentalPiece(saved?.piece ?? target?.selectedPiece ?? null)
+    setDentalOptions(saved?.options || [])
+    setDialog(saved?.dialog || null)
+    setInput(saved?.input || '')
+    setLastPrompt(saved?.lastPrompt || '')
+    setMessage(saved?.message || 'Revisa el paciente y el odontograma abiertos antes de dictar.')
+    // Different patients/versions never inherit proposals or dictation.
+    if (!saved) dentalMemory.current = null
+  }, [target?.key, mode, speech.stop, dentalMemory])
+
+  useEffect(() => {
+    if (mode === 'odontograma' && dentalKey && dentalKey === target?.key) {
+      dentalMemory.current = { targetKey: dentalKey, piece: dentalPiece, fragment: dentalFragment, pending,
+        options: dentalOptions, lastPrompt, input, message, dialog, draft: workingDraft }
+    }
+  }, [mode, dentalKey, target?.key, dentalPiece, dentalFragment, pending, dentalOptions, lastPrompt, input, message, dialog, workingDraft, dentalMemory])
+
+  function changeMode(next: Mode) {
+    if (next === mode) return
+    if (mode === 'llamada' && next !== 'llamada') {
+      liveCall.stopCall()
+    }
+    cancelRequest()
+    speech.stop()
+    clearPending()
+    setDialog(null)
+    clearFragment()
+    setAnswer(null)
+    setInput('')
+    setLastPrompt('')
+    setMessage('')
+    setMode(next)
+    setSelectedOption('')
+    clearVisualFeedback()
+  }
+
+  async function confirmProposal() {
+    if (busyRef.current) return
+    clearVisualFeedback()
+    if (dialogRef.current) { respond('Termina de elegir o corregir la parte pendiente antes de confirmar. Puedes decir «repetir propuesta».'); return }
+    const proposal = pendingRef.current
+    const current = targetRef.current
+    if (!proposal) { respond(draftRef.current ? 'La propuesta está incompleta o necesita aclaración. Completa la pieza y la condición antes de confirmar.' : 'No hay una propuesta pendiente para confirmar. Dicta primero el hallazgo.'); return }
+    if (!proposal || !current || !current.editable || proposal.targetKey !== current.key) {
+      respond('Abre un odontograma editable y dicta nuevamente el hallazgo.')
+      clearPending()
+      return
+    }
+    if (!current.apply(proposal.finding)) { markFailure(); respond('No se pudo aplicar la propuesta. Revisa el odontograma y vuelve a intentarlo.'); return }
+    clearPending()
+    // In automatic voice mode, confirmation completes the action through persistence.
+    if (speech.sendMode === 'pause') await saveDraft()
+    else { markSuccess('Hallazgo aplicado al borrador'); respond('Cambio aplicado al borrador en pantalla. Pulsa Guardar borrador para conservar los cambios.') }
+  }
+
+  async function saveDraft() {
+    const current = targetRef.current
+    if (busyRef.current || pendingRef.current || draftRef.current || dialogRef.current || !current?.editable) return
+    clearVisualFeedback()
+    busyRef.current = true
+    setBusy(true)
+    speech.pause(true)
+    const generation = ++generationRef.current
+    try {
+      const saved = await current.save()
+      if (generation === generationRef.current && current.key === targetRef.current?.key) {
+        if (saved) markSuccess('Borrador guardado')
+        else markFailure()
+        respond(saved ? 'Hallazgo guardado en el borrador del odontograma. Puedes dictar otra pieza.' : 'El cambio está en pantalla, pero no se pudo guardar. Di «guardar borrador» para reintentarlo.')
+      }
+    } finally {
+      if (generation === generationRef.current) {
+        busyRef.current = false
+        setBusy(false)
+        speech.pause(false)
+      }
+    }
+  }
+
+  async function handleInput(rawText: string, patientId = selectedPatient, selectedIntent?: string, patientConfirmed = false) {
+    let text = rawText.trim()
+    if (!text || busyRef.current) return
+    const generalQuery = mode === 'odontograma' && canUseOdontogram && !dialogRef.current?.field
+      && (isDentalRecordQuestion(text) || isModuleNavigation(text))
+    const requestMode = generalQuery ? 'general' : mode
+    if (generalQuery) { patientId = targetRef.current?.patientId || patientId; changeMode('general') }
+    clearVisualFeedback()
+    if (requestMode === 'general' && appointmentDraft && /^(?:cancelar|descartar|cerrar)(?: el| la)? (?:borrador|formulario|cita en preparacion)\b/.test(normalizeCoroVoz(text))) {
+      closeAppointment(); setAppointmentQuestion(''); setAnswer(null)
+      respond('Borrador descartado. No se guardó ninguna cita.'); return
+    }
+    if (requestMode === 'general' && !appointmentDraft && appointmentQuestion && !selectedIntent && !patientConfirmed
+        && /^(?:a las?|el |para el |hoy\b|manana\b|pasado manana\b|lunes\b|martes\b|miercoles\b|jueves\b|viernes\b|sabado\b|domingo\b|\d)/.test(normalizeCoroVoz(text))) {
+      text = mergeAppointmentReply(appointmentQuestion, text)
+    }
+    const isHelpChoice = answer?.suggestions?.length && coroVozChoiceIndex(text, answer.suggestions.length) != null
+    if (requestMode === 'general' && patientQuestion && !patientConfirmed && !selectedIntent && !isHelpChoice) {
+      const choice = resolvePatientReply(text, patientQuestion)
+      if (choice) {
+        patientId = choice.id
+        patientConfirmed = true
+        text = patientQuestion.question
+      } else if (/^(?:y )?(?:el|ella|esa persona|ese paciente|esa paciente) (?:tiene|presenta|cuenta|es|esta)\b/.test(normalizeCoroVoz(text)) && patientQuestion.choices.length > 1) {
+        respond('Todavía hay varias coincidencias. Elige el nombre o el número de la opción para saber a quién te refieres.')
+        return
+      } else if (isPatientConfirmation(text)) {
+        respond(patientQuestion.choices.length > 1 ? 'Hay varias coincidencias. Dime el nombre completo o el número de la opción.' : 'Indica el nombre o documento del paciente para retomar la pregunta pendiente.')
+        return
+      } else if (!patientQuestion.choices.length && /^[a-záéíóúñü\s]{3,80}$/i.test(text)
+          && !/\b(como|donde|que|cuando|tele|agenda|dashboard|cita|paciente|alergia|radiografia)\b/.test(normalizeCoroVoz(text))) {
+        text = `${patientQuestion.question}. Paciente ${text}`
+      }
+    }
+    if (requestMode === 'general' && !selectedIntent && answer?.suggestions?.length) {
+      const choice = coroVozChoiceIndex(text, answer.suggestions.length)
+      if (choice != null) {
+        selectedIntent = answer.suggestions[choice].intent
+        text = lastPrompt
+      }
+    }
+    const command = normalizeCoroVoz(text)
+    if (['corovoz terminado', 'terminado', 'apagar corovoz', 'corovoz detener', 'detener'].includes(command)) {
+      speech.stop()
+      clearPending()
+      clearFragment()
+      setMessage(requestMode === 'odontograma' ? 'Escucha detenida. Revisa los cambios y pulsa Guardar borrador en el odontograma.' : 'Escucha detenida. Puedes continuar escribiendo.')
+      return
+    }
+    if (['prender corovoz', 'activar corovoz', 'corovoz iniciar', 'iniciar'].includes(command)) {
+      respond('CoroVoz listo. Di tu pregunta o un hallazgo según el modo seleccionado.')
+      return
+    }
+    if (requestMode === 'odontograma') {
+      if (!canUseOdontogram) return
+      const registered = targetRef.current?.query?.(text)
+      if (registered) { setLastPrompt(text); setInput(''); respond(registered); return }
+      const voiceCommand = dentalVoiceControl(text)
+      if (voiceCommand || dentalFieldAction(text)) setInput('')
+      if (voiceCommand === 'repeat') { repeatDictation(); return }
+      if (voiceCommand === 'confirm') { confirmProposal(); return }
+      const fieldAction = dentalFieldAction(text)
+      if ((fieldAction || voiceCommand === 'edit' || voiceCommand === 'discard' || dialogRef.current) && !targetRef.current?.editable) { respond('Abre un odontograma editable para modificar la propuesta.'); return }
+      if (fieldAction) { choosePart(fieldAction.action, fieldAction.field); return }
+      if (voiceCommand === 'edit') {
+        choosePart('edit'); return
+      }
+      if (voiceCommand === 'discard') {
+        choosePart('remove'); return
+      }
+      if (voiceCommand === 'save' && dialogRef.current) { respond('Completa la edición de la propuesta antes de guardar el borrador.'); return }
+      if (dialogRef.current) {
+        const current = dialogRef.current
+        if (!current.field) {
+          const choices = ['piece', 'condition', 'note', 'surface', ...(current.action === 'remove' ? ['all'] : [])] as const
+          const index = coroVozChoiceIndex(text, choices.length)
+          const field = dentalField(text) || (index == null ? null : choices[index])
+          if (!field) { respond('Di diente, condición, observación o cara' + (current.action === 'remove' ? ', o todo.' : '.')); return }
+          choosePart(current.action, field as DentalField | 'all'); return
+        }
+        await replacePart(text, current); return
+      }
+      if (voiceCommand === 'save') {
+        if (pendingRef.current) { respond('Primero confirma, edita o borra la propuesta pendiente.'); return }
+        if (!targetRef.current?.editable) { respond('Abre un odontograma editable antes de guardar el borrador.'); return }
+        void saveDraft(); return
+      }
+      if (!targetRef.current?.editable) { respond('Abre Pacientes, selecciona al paciente y entra en un odontograma editable.'); return }
+      const choice = coroVozChoiceIndex(text, dentalOptions.length)
+      if (choice != null) text = dentalOptions[choice].value
+      const previous = pendingRef.current ? dentalDraftFragment(pendingRef.current.finding) : fragmentRef.current
+      if (previous && !/^no (?:no )?era\b/.test(command)) text = mergeDentalDictation(previous, text)
+    }
+    if (!requestMode) return
+    if (text.length > 600) { setMessage('La consulta supera 600 caracteres. Revisa el texto y envía una tarea por vez.'); return }
+    setInput('')
+    setLastPrompt(text)
+    setAnswer(null)
+    setMessage('')
+    busyRef.current = true
+    setBusy(true)
+    speech.pause(true)
+    const generation = ++generationRef.current
+    const controller = new AbortController()
+    requestRef.current = controller
+    const targetKey = targetRef.current?.key
+    const revision = appointmentRevision.current
+    try {
+      if (requestMode === 'general') {
+        const result = await askCoroVoz(text, controller.signal, generalQuery ? patientId : appointmentRequestPatient(appointmentDraft, patientId, patientConfirmed), selectedIntent, patientConfirmed, appointmentDraft, agendaContext)
+        if (generation !== generationRef.current) return
+        if (result.appointmentDraft && !applyAppointment(result.appointmentDraft, revision)) {
+          respond('El formulario cambió mientras procesaba tu solicitud. Conservé tus cambios; vuelve a indicar la corrección que necesitas.')
+          return
+        }
+        setAnswer(result)
+        if (result.agendaContext) setAgendaContext(result.agendaContext)
+        const needsReply = result.intent === 'CITA_ACLARAR' || result.intent === 'PACIENTE_ELEGIR' || Boolean(result.suggestions?.length || result.patients?.length)
+        if (result.understood && !needsReply) markSuccess('Consulta completada')
+        else if (!result.understood && !needsReply) markFailure()
+        if (result.intent === 'CITA_ACLARAR') setAppointmentQuestion(text)
+        else if (result.intent === 'CITA_BORRADOR' || result.intent === 'PACIENTE_ELEGIR') setAppointmentQuestion('')
+        setConversation(previous => [...previous, { question: text, answer: result.answer }].slice(-8))
+        if (result.patientId) { setSelectedPatient(result.patientId); setSelectedPatientName(result.patientName || ''); setPatientQuestion(null) }
+        else if (result.intent === 'PACIENTE_ELEGIR') {
+          setSelectedPatient(null)
+          setSelectedPatientName('')
+          setPatientQuestion({ question: text, choices: result.patients || [] })
+        }
+        if (readAloudRef.current) speech.speak(result.answer)
+      } else {
+        const result = await interpretDentalCommand(text, controller.signal, targetRef.current?.selectedPiece ?? dentalPiece)
+        if (generation !== generationRef.current || targetKey !== targetRef.current?.key) return
+        if (result.contextPiece != null) {
+          setDentalPiece(result.contextPiece)
+          targetRef.current?.select(result.contextPiece)
+        }
+        setDentalOptions(result.suggestions || [])
+        if (result.selectedPiece != null) {
+          clearFragment()
+          if (pendingRef.current && result.correctedFrom !== pendingRef.current.finding.piece) {
+            markFailure()
+            respond('La pieza que quieres corregir no coincide con la propuesta pendiente. Revisa la pieza y dicta la corrección de nuevo.')
+          } else if (!targetRef.current?.select(result.selectedPiece)) { markFailure(); respond('No pude seleccionar esa pieza en el odontograma abierto.') }
+          else if (pendingRef.current) {
+            setDentalPiece(result.selectedPiece)
+            const corrected = { ...pendingRef.current, finding: { ...pendingRef.current.finding, piece: result.selectedPiece } }
+            pendingRef.current = corrected
+            setPending(corrected)
+            respond(`Corregí la propuesta a la pieza ${result.selectedPiece}. Revisa la condición y la cara antes de confirmar.`)
+          } else {
+            setDentalPiece(result.selectedPiece)
+            const draft = result.draft || (draftRef.current && result.correctedFrom === draftRef.current.piece ? { ...draftRef.current, piece: result.selectedPiece } : null)
+            if (draft) { setWorkingDraft(draft); fragmentRef.current = dentalDraftFragment(draft); setDentalFragment(fragmentRef.current) }
+            respond(result.message)
+          }
+        } else if (result.incomplete) {
+          clearPending(); setWorkingDraft(result.draft || null)
+          fragmentRef.current = result.fragment
+          setDentalFragment(result.fragment)
+          respond(result.message)
+        } else if (!result.understood || !result.proposal || !targetKey) { fragmentRef.current = ''; setDentalFragment(''); if (!result.suggestions?.length) markFailure(); respond(result.message) }
+        else {
+          clearFragment()
+          const next = { finding: result.proposal, targetKey }
+          setWorkingDraft(null)
+          pendingRef.current = next
+          setPending(next)
+          const p = result.proposal
+          respond(`Pieza ${p.piece}, ${LABELS[p.condition] || p.condition}, cara ${p.surface.toLowerCase()}${p.note ? `. Observación: ${p.note}` : ''}. Di «confirmar», «editar», «eliminar propuesta» o «repetir propuesta».`)
+        }
+      }
+    } catch (error) {
+      if (generation === generationRef.current) { setResponseError(true); respond(error instanceof Error ? error.message : 'No se pudo consultar CoroVoz.') }
+    } finally {
+      if (generation === generationRef.current) {
+        busyRef.current = false
+        setBusy(false)
+        speech.pause(false)
+      }
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (mode === 'llamada') {
+      const txt = input.trim()
+      if (!txt) return
+      setInput('')
+      if (!liveCall.active) {
+        void liveCall.startCall().then(() => liveCall.sendTextInCall(txt))
+      } else {
+        void liveCall.sendTextInCall(txt)
+      }
+      return
+    }
+    setSelectedOption('')
+    void handleInput(input)
+  }
+
+  const awaitingAnswer = mode === 'general'
+    ? Boolean(patientQuestion || appointmentQuestion || answer?.suggestions?.length || answer?.intent === 'CITA_ACLARAR')
+    : mode === 'odontograma' && Boolean(dentalOptions.length || dialog || proposalForm || dentalFragment)
+  const isLiveSpeaking = mode === 'llamada' && liveCall.status === 'speaking'
+  const isLiveListening = mode === 'llamada' && liveCall.status === 'listening'
+  const isLiveProcessing = mode === 'llamada' && (liveCall.status === 'connecting' || liveCall.status === 'thinking')
+  const state = resolveMascotState({
+    expanded: expanded || liveCall.active,
+    speaking: speech.speaking || isLiveSpeaking,
+    processing: speech.starting || speech.transcribing || busy || isLiveProcessing,
+    listening: speech.listening || isLiveListening,
+    error: Boolean(visibleSpeechError || responseError || (mode === 'llamada' && liveCall.error)),
+    awaitingAnswer,
+    success: Boolean(successMessage),
+  })
+  const status = mode === 'llamada' && liveCall.active
+    ? liveCall.isMuted && liveCall.status === 'listening'
+      ? 'Micrófono en Mute · solo escuchando'
+      : ({
+          connecting: 'Conectando llamada...',
+          listening: liveCall.isCapturingSpeech ? 'Escuchándote ahora...' : 'En llamada · te escucho',
+          speaking: 'CoroVoz explicando · escucha protegida',
+          thinking: 'Actuando en pantalla...',
+          error: 'Atención en llamada',
+          idle: 'Llamada lista',
+        }[liveCall.status])
+    : { idle: 'Aquí para ayudarte', listening: 'Te escucho · puedes hablar', thinking: speech.phase === 'INTERRUPTING' ? 'Deteniendo la voz' : speech.starting ? 'Preparando micrófono' : speech.transcribing ? 'Transcribiendo' : 'Pensando', speaking: 'Hablando contigo', choosing: 'Elige o responde por voz', success: successMessage, error: 'Necesito tu atención', minimized: 'Abrir CoroVoz' }[state]
+  const micLabel = speech.speaking ? 'Interrumpir y hablar' : speech.listening ? 'Detener escucha' : speech.starting ? status : 'Iniciar escucha'
+  const reply = speech.speaking ? speech.spokenText : message || answer?.answer
+  const destination = coroVozDestination(role, answer, selectedPatient)
+  const generalExamples = [
+    '¿Cómo agendo una cita?',
+    'Próxima cita del paciente [nombre o DNI]',
+    canUseOdontogram ? '¿Qué alergias tiene [nombre del paciente]?' : role === 'ADMIN_CLINICA' ? '¿Cómo veo usuarios inactivos?' : '¿Cómo consulto el inventario?',
+  ]
+  const liveCallExamples = [
+    'Soy nuevo, no sé qué funcionalidades tiene el sistema',
+    'Quiero agendar una cita',
+    role === 'ADMIN_CLINICA' ? '¿Dónde creo un odontólogo o configuro horarios?' : '¿Dónde veo los pacientes y la agenda?',
+  ]
+  function choose(label: string, action: () => void) { setSelectedOption(label); action() }
+  function minimize() { clearVisualFeedback(); cancelRequest(); speech.stop(); onClose?.() }
+  // Closing stops classic dictation; an active guided call stays alive so the user can watch the full screen until hanging up.
+  useEffect(() => { if (!expanded) { clearVisualFeedback(); cancelRequest(); speech.stop() } }, [expanded, speech.stop])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-end p-6 pointer-events-none">
-      <div className={`pointer-events-auto w-[440px] rounded-2xl shadow-2xl overflow-hidden slide-up flex flex-col ${
-        !mode ? 'bg-white border border-slate-200' : 'bg-slate-900'
-      }`} style={{ maxHeight: 'calc(100vh - 48px)' }}>
-
-        {/* ── Header ─────────────────────────────────────────────────────── */}
-        <div className={`flex items-center justify-between px-5 py-4 shrink-0 ${
-          !mode ? 'border-b border-slate-100' : 'border-b border-white/10'
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className={`relative flex items-center justify-center w-8 h-8 rounded-full ${header.color}`}>
-              {header.icon === 'listening' && (
-                <>
-                  <div className="absolute w-full h-full rounded-full bg-rose-500 pulse-ring opacity-60" />
-                  <MicIcon className="w-4 h-4 text-white" fill />
-                </>
-              )}
-              {header.icon === 'processing' && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-              {header.icon === 'idle' && <MicIcon className="w-4 h-4 text-white" fill />}
-              {header.icon === 'confirm' && (
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-              )}
-              {header.icon === 'response' && (
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-              )}
-              {header.icon === 'summary' && (
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-              )}
-              {header.icon === 'saved' && (
-                <svg className="w-4 h-4 text-white step-complete" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7"/></svg>
-              )}
-            </div>
-            <div>
-              <p className={`text-sm font-semibold ${!mode ? 'text-slate-800' : 'text-white'}`} style={{ fontFamily: 'Outfit' }}>{header.title}</p>
-              <p className={`text-xs ${!mode ? 'text-slate-400' : 'text-white/50'}`}>{header.subtitle}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {mode && (
-              <button onClick={backToModeSelect} className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors" title="Cambiar modo">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
-              </button>
-            )}
-            {onClose && (
-              <button onClick={onClose} className={`p-1.5 rounded-lg transition-colors ${
-                !mode ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-100' : 'text-white/40 hover:text-white hover:bg-white/10'
-              }`}>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* ── Body ───────────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto min-h-0">
-
-          {/* ━━ MODE SELECTOR ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-          {!mode && (
-            <div className="p-5 space-y-3">
-              <p className="text-xs text-slate-500 text-center mb-2">¿Qué necesitas hacer?</p>
-
-              {/* General card */}
-              <button onClick={() => selectMode('general')}
-                className="w-full text-left bg-gradient-to-br from-cyan-50 to-white border border-cyan-200 rounded-2xl p-4 hover:shadow-md hover:border-cyan-300 transition-all group">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center shrink-0 group-hover:bg-cyan-200 transition-colors">
-                    <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-bold text-slate-800" style={{ fontFamily: 'Outfit' }}>General</p>
-                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">Pregunta sobre procedimientos, registro de datos, o navegación del sistema. La IA te explica paso a paso.</p>
-                  </div>
-                  <svg className="w-4 h-4 text-slate-300 group-hover:text-cyan-400 mt-1 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-                </div>
-              </button>
-
-              {/* Odontograma card */}
-              <button onClick={() => selectMode('odontograma')}
-                className="w-full text-left bg-gradient-to-br from-violet-50 to-white border border-violet-200 rounded-2xl p-4 hover:shadow-md hover:border-violet-300 transition-all group">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center shrink-0 group-hover:bg-violet-200 transition-colors">
-                    <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4c-2.5 0-4.5 2-4.5 4.8L8 14.8c.1.9.7 1.4 1.6 1.4s1-.8 2-.8 1.5.8 2.4.8c.9 0 1.5-.5 1.6-1.4l.4-6c0-2.8-2-4.8-4.5-4.8z"/>
-                      <polyline points="8,5 9.2,2 12,4.5 14.8,2 16,5" strokeLinejoin="round"/>
-                    </svg>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-bold text-slate-800" style={{ fontFamily: 'Outfit' }}>Odontograma</p>
-                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">Dicta hallazgos pieza por pieza. La IA te pregunta número, condición y observación para cada diente.</p>
-                  </div>
-                  <svg className="w-4 h-4 text-slate-300 group-hover:text-violet-400 mt-1 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-                </div>
-              </button>
-
-              <p className="text-[10px] text-slate-300 text-center pt-1">Atajo: <kbd className="px-1.5 py-0.5 bg-slate-100 rounded text-slate-500 font-mono">Ctrl+Shift+V</kbd></p>
-            </div>
-          )}
-
-          {/* ━━ GENERAL MODE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-
-          {mode === 'general' && gPhase === 'idle' && (
-            <div className="p-5 space-y-4">
-              <div className="bg-cyan-500/8 border border-cyan-500/20 rounded-xl p-4 text-center">
-                <svg className="w-8 h-8 mx-auto mb-2 text-cyan-400/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                <p className="text-sm text-white font-medium mb-1">¿En qué te puedo ayudar?</p>
-                <p className="text-xs text-white/40">Pregunta sobre cualquier procedimiento o funcionalidad del sistema</p>
-              </div>
-
-              <button onClick={gStartListening}
-                className="w-full py-3 bg-rose-500/15 border border-rose-400/30 text-rose-300 rounded-xl font-semibold hover:bg-rose-500/25 transition-all flex items-center justify-center gap-2.5 text-sm group">
-                <div className="w-8 h-8 rounded-full bg-rose-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <MicIcon className="w-4 h-4 text-white" fill />
-                </div>
-                Preguntar por voz
-              </button>
-
-              <div className="flex items-center gap-2">
-                <div className="flex-1 h-px bg-white/10" />
-                <span className="text-[10px] text-white/25">Ejemplos</span>
-                <div className="flex-1 h-px bg-white/10" />
-              </div>
-
-              <div className="space-y-1.5">
-                {[
-                  '¿Cómo registro una extracción?',
-                  '¿Cómo agendo una cita de urgencia?',
-                  '¿Cómo agrego una alergia al paciente?',
-                ].map(q => (
-                  <button key={q} onClick={gStartListening}
-                    className="w-full text-left px-3 py-2 rounded-lg bg-white/5 text-white/50 text-xs hover:bg-white/10 hover:text-white/70 transition-all">
-                    "{q}"
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {mode === 'general' && gPhase === 'listening' && (
-            <div className="p-5 space-y-4">
-              <Waveform />
-              <div className="bg-white/8 rounded-xl p-4 min-h-[60px] border border-white/5">
-                <p className="text-xs text-white/40 mb-2 uppercase tracking-wider" style={{ fontFamily: 'Outfit' }}>Tu pregunta</p>
-                <p className="text-sm text-white leading-relaxed">
-                  {gTranscript || <span className="text-white/20 italic">Esperando audio...</span>}
-                  {gTranscript && <span className="cursor-blink text-rose-400 ml-0.5">|</span>}
-                </p>
-              </div>
-              <button onClick={gStopListening}
-                className="w-full py-2.5 bg-rose-500/20 border border-rose-400/30 text-rose-300 rounded-xl font-medium hover:bg-rose-500/30 transition-colors flex items-center justify-center gap-2 text-sm">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
-                Detener
-              </button>
-            </div>
-          )}
-
-          {mode === 'general' && gPhase === 'processing' && (
-            <div className="p-5">
-              <div className="bg-white/5 rounded-xl p-3 mb-4">
-                <p className="text-xs text-white/40 mb-1">Tu pregunta:</p>
-                <p className="text-sm text-white/60 italic">"{gTranscript || GENERAL_DEMO.question}"</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-6 h-6 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin shrink-0" />
-                <p className="text-sm text-white/70">Buscando respuesta...</p>
-              </div>
-            </div>
-          )}
-
-          {mode === 'general' && gPhase === 'response' && (
-            <div className="p-5 space-y-4">
-              {/* Question echo */}
-              <div className="bg-white/5 rounded-lg px-3 py-2">
-                <p className="text-xs text-white/40">Tu pregunta:</p>
-                <p className="text-xs text-white/60 italic mt-0.5">"{gTranscript || GENERAL_DEMO.question}"</p>
-              </div>
-
-              {/* AI Response */}
-              <div className="bg-cyan-500/8 border border-cyan-500/15 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-5 h-5 rounded-md bg-cyan-500/20 flex items-center justify-center">
-                    <svg className="w-3 h-3 text-cyan-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-                  </div>
-                  <p className="text-xs text-cyan-400 font-semibold" style={{ fontFamily: 'Outfit' }}>CORONYX IA</p>
-                  {gTyping && <span className="cursor-blink text-cyan-400 text-xs">●</span>}
-                </div>
-                <div className="text-sm text-white/80 leading-relaxed whitespace-pre-line"
-                  dangerouslySetInnerHTML={{ __html: gResponse.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>') }}
-                />
-              </div>
-
-              {/* Action button: Go to view */}
-              {!gTyping && (
-                <div className="space-y-2 question-enter">
-                  <button onClick={backToModeSelect}
-                    className="w-full py-2.5 bg-cyan-600 text-white rounded-xl text-sm font-semibold hover:bg-cyan-500 transition-colors flex items-center justify-center gap-2">
-                    <SvgIcon d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" className="w-4 h-4" />
-                    {GENERAL_DEMO.targetLabel}
-                  </button>
-                  <button onClick={gStartListening}
-                    className="w-full py-2 text-xs text-white/40 hover:text-white/60 transition-colors">
-                    Hacer otra pregunta
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ━━ ODONTOGRAMA MODE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-
-          {mode === 'odontograma' && oPhase === 'idle' && (
-            <div className="p-5 space-y-4">
-              <div className="bg-violet-500/8 border border-violet-500/20 rounded-xl p-4 text-center">
-                <svg className="w-10 h-10 mx-auto mb-2 text-violet-400/50" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4c-2.5 0-4.5 2-4.5 4.8L8 14.8c.1.9.7 1.4 1.6 1.4s1-.8 2-.8 1.5.8 2.4.8c.9 0 1.5-.5 1.6-1.4l.4-6c0-2.8-2-4.8-4.5-4.8z"/>
-                  <polyline points="8,5 9.2,2 12,4.5 14.8,2 16,5" strokeLinejoin="round"/>
-                </svg>
-                <p className="text-sm text-white font-medium mb-1" style={{ fontFamily: 'Outfit' }}>Odontograma por voz</p>
-                <p className="text-xs text-white/40 leading-relaxed max-w-[280px] mx-auto">La IA te preguntará pieza por pieza: número, condición y observación. Puedes registrar múltiples piezas.</p>
-              </div>
-
-              {/* Preview of the 3 steps */}
-              <div className="space-y-1.5">
-                {[
-                  { step: '1', label: '¿Qué pieza?', desc: 'Número del diente (ej. 14, 36)', icon: 'M7 20l4-16m2 16l4-16M6 9h14M4 15h14' },
-                  { step: '2', label: '¿Qué condición?', desc: 'Caries, restaurado, extraído, corona...', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
-                  { step: '3', label: '¿Observación?', desc: 'Detalles adicionales (opcional)', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' },
-                ].map(s => (
-                  <div key={s.step} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-white/5">
-                    <span className="w-6 h-6 rounded-full bg-violet-500/20 text-violet-400 text-[10px] font-bold flex items-center justify-center shrink-0">{s.step}</span>
-                    <SvgIcon d={s.icon} className="w-3.5 h-3.5 text-violet-400/50" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-white/70 font-medium">{s.label}</p>
-                      <p className="text-[10px] text-white/30">{s.desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <button onClick={oStartForm}
-                className="w-full py-3 bg-violet-600 text-white rounded-xl font-semibold hover:bg-violet-500 transition-colors flex items-center justify-center gap-2 text-sm" style={{ fontFamily: 'Outfit' }}>
-                <MicIcon className="w-5 h-5 text-white" fill />
-                Iniciar registro por voz
-              </button>
-            </div>
-          )}
-
-          {/* Odontograma step indicator */}
-          {mode === 'odontograma' && !['idle', 'summary', 'saved'].includes(oPhase) && (
-            <div className="px-5 py-2.5 border-b border-white/5">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-xs text-violet-400/70" style={{ fontFamily: 'Outfit' }}>{oGetStepLabel()}</p>
-                {oPiezas.length > 0 && (
-                  <span className="text-[10px] text-white/30 bg-white/5 px-2 py-0.5 rounded-full">
-                    {oPiezas.length} pieza{oPiezas.length !== 1 ? 's' : ''}
+    <aside aria-label="CoroVoz" className={`corovoz-dock ${expanded ? 'is-expanded' : 'is-minimized'}`} data-state={state} onKeyDown={event => { if (event.key === 'Escape') minimize() }}>
+      {expanded && <section className="corovoz-bubble" aria-label="Conversación con CoroVoz">
+        <header className="corovoz-heading">
+          <span className="corovoz-brandmark"><CoroVozIcon name="chat" /></span>
+          <div><h2>COROVOZ <span>IA</span></h2><p>{role === 'ODONTOLOGO' ? 'Asistencia clínica' : role === 'ADMIN_CLINICA' ? 'Gestión de la clínica' : 'Agenda y atención al paciente'}</p></div>
+          <button type="button" className="corovoz-icon" title="Minimizar panel" aria-label="Minimizar CoroVoz" onClick={minimize}><CoroVozIcon name="minimize" /></button>
+        </header>
+        <nav className="corovoz-modes" aria-label="Modo del asistente">
+          <button type="button" aria-pressed={mode === 'general'} onClick={() => changeMode('general')}><CoroVozIcon name="chat" />General</button>
+          <button type="button" aria-pressed={mode === 'llamada'} onClick={() => changeMode('llamada')}><CoroVozIcon name="phone" />Llamada</button>
+          {canUseOdontogram && <button type="button" aria-pressed={mode === 'odontograma'} onClick={() => changeMode('odontograma')}><CoroVozIcon name="tooth" />Odontograma</button>}
+        </nav>
+        <div className="corovoz-scroll">
+          {!mode ? <div className="corovoz-welcome"><span className="corovoz-eyebrow">HOLA, SOY COROVOZ</span><h3>¿En qué te ayudo hoy?</h3><p>Elige Llamada para que te guíe en vivo con cursor en pantalla, o General para consultas puntuales.</p><span className="corovoz-hint">Puedes hablar o escribir. Tú eliges.</span></div> : mode === 'llamada' ? <>
+            <div className="corovoz-detail">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <strong>{liveCall.active ? 'Llamada guiada en curso' : 'Modo Llamada Interactiva'}</strong>
+                {liveCall.provider && (
+                  <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: liveCall.provider === 'gemini' ? '#cffafe' : '#f1f5f9', color: liveCall.provider === 'gemini' ? '#0e7490' : '#475569' }}>
+                    {liveCall.provider === 'gemini' ? 'Gemini IA Activo' : 'Autónomo Local + BD'}
                   </span>
                 )}
               </div>
-              <div className="flex gap-1">
-                {[1, 2, 3].map(step => {
-                  const stepNames = ['pieza', 'condicion', 'obs']
-                  const currentStep = oPhase.includes('pieza') ? 0 : oPhase.includes('condicion') ? 1 : 2
-                  const isComplete = step - 1 < currentStep
-                  const isActive = step - 1 === currentStep
-                  return (
-                    <div key={step} className={`flex-1 h-1 rounded-full transition-all ${
-                      isComplete ? 'bg-violet-500' : isActive ? 'bg-violet-400/50' : 'bg-white/8'
-                    }`} />
-                  )
-                })}
+              <p>
+                {liveCall.active
+                  ? 'Veo los botones y pestañas de tu pantalla en tiempo real. Pídeme abrir cualquier apartado, consultar un paciente o agendar una cita.'
+                  : 'Leo tu pantalla en vivo, muevo el cursor hacia cualquier botón o pestaña, consulto datos reales y te guío paso a paso.'}
+              </p>
+              <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {!liveCall.active ? (
+                  <button type="button" className="corovoz-primary" onClick={() => void liveCall.startCall()}>
+                    <CoroVozIcon name="phone" /> Iniciar llamada con CoroVoz
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={liveCall.toggleMute}
+                      aria-pressed={liveCall.isMuted}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        border: liveCall.isMuted ? '1px solid #fecdd3' : '1px solid #cbd5e1',
+                        background: liveCall.isMuted ? '#fff1f2' : '#f8fafc',
+                        color: liveCall.isMuted ? '#be123c' : '#0f172a',
+                      }}
+                    >
+                      <CoroVozIcon name={liveCall.isMuted ? 'mute' : 'mic'} />
+                      {liveCall.isMuted ? 'Activar mi mic' : 'Mute (Solo escuchar)'}
+                    </button>
+                    {liveCall.status === 'speaking' && (
+                      <button type="button" className="corovoz-link" onClick={liveCall.interruptSpeech}>
+                        Interrumpir y hablar
+                      </button>
+                    )}
+                    {liveCall.isCapturingSpeech && !liveCall.isMuted && (
+                      <button type="button" className="corovoz-link" onClick={liveCall.flushSpeechNow}>
+                        Enviar lo dicho
+                      </button>
+                    )}
+                    <button type="button" className="corovoz-link is-danger" onClick={liveCall.stopCall}>
+                      Finalizar llamada
+                    </button>
+                  </>
+                )}
               </div>
             </div>
-          )}
-
-          {/* ── Asking pieza ─────────────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'asking-pieza' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-violet-500/10 border border-violet-500/20 rounded-xl p-4 field-glow" style={{ '--tw-border-opacity': 1, borderColor: 'rgba(139,92,246,0.3)' } as any}>
-                <p className="text-xs text-violet-400/60 uppercase tracking-wider mb-1" style={{ fontFamily: 'Outfit' }}>Pieza dental</p>
-                <p className="text-white text-sm font-medium">¿Qué pieza vas a registrar?</p>
-                <p className="text-white/30 text-xs mt-1">Di el número del diente (ej. "catorce", "treinta y seis")</p>
-              </div>
-              <button onClick={() => oListenForField('pieza')}
-                className="w-full py-3 bg-rose-500/15 border border-rose-400/30 text-rose-300 rounded-xl font-semibold hover:bg-rose-500/25 transition-all flex items-center justify-center gap-2.5 text-sm group">
-                <div className="w-7 h-7 rounded-full bg-rose-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <MicIcon className="w-3.5 h-3.5 text-white" fill />
-                </div>
-                Dictar pieza
-              </button>
-              {oPiezas.length > 0 && (
-                <button onClick={oGoToSummary} className="w-full py-2 text-xs text-white/30 hover:text-white/50 transition-colors">
-                  Ir al resumen ({oPiezas.length} pieza{oPiezas.length !== 1 ? 's' : ''})
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* ── Listening (all odonto fields) ────────────────────────────── */}
-          {mode === 'odontograma' && oPhase.startsWith('listening') && (
-            <div className="p-5 space-y-4">
-              <Waveform />
-              <div className="bg-white/8 rounded-xl p-4 min-h-[50px] border border-white/5">
-                <p className="text-xs text-white/40 mb-2 uppercase tracking-wider" style={{ fontFamily: 'Outfit' }}>Transcripción</p>
-                <p className="text-sm text-white leading-relaxed">
-                  {oLiveText || <span className="text-white/20 italic">Esperando audio...</span>}
-                  {oLiveText && <span className="cursor-blink text-rose-400 ml-0.5">|</span>}
-                </p>
-              </div>
-              <button onClick={oStopListening}
-                className="w-full py-2.5 bg-rose-500/20 border border-rose-400/30 text-rose-300 rounded-xl font-medium hover:bg-rose-500/30 transition-colors flex items-center justify-center gap-2 text-sm">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
-                Detener
-              </button>
-            </div>
-          )}
-
-          {/* ── Confirming pieza ──────────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'confirming-pieza' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-emerald-500/8 border border-emerald-500/20 rounded-xl p-4 text-center">
-                <p className="text-xs text-emerald-400 mb-2" style={{ fontFamily: 'Outfit' }}>PIEZA DETECTADA</p>
-                <p className="text-3xl font-bold text-white" style={{ fontFamily: 'Outfit' }}>#{oLiveText}</p>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setOLiveText(''); setOPhase('asking-pieza') }}
-                  className="flex-1 py-2.5 bg-white/8 text-white/60 rounded-xl text-sm font-medium hover:bg-white/15 transition-colors flex items-center justify-center gap-2">
-                  <MicIcon className="w-4 h-4" fill /> Repetir
-                </button>
-                <button onClick={oConfirmPieza}
-                  className="flex-2 px-4 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
-                  Confirmar
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Asking condición ─────────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'asking-condicion' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-white/5 rounded-lg px-3 py-2 flex items-center gap-2">
-                <span className="text-xs text-violet-400 font-semibold">Pieza #{oCurrentPieza}</span>
-              </div>
-              <div className="bg-violet-500/10 border border-violet-500/20 rounded-xl p-4">
-                <p className="text-xs text-violet-400/60 uppercase tracking-wider mb-1" style={{ fontFamily: 'Outfit' }}>Condición</p>
-                <p className="text-white text-sm font-medium">¿Qué condición tiene la pieza #{oCurrentPieza}?</p>
-              </div>
-              {/* Condition chips */}
-              <div className="flex flex-wrap gap-1.5">
-                {Object.entries(CONDICIONES).map(([key, info]) => (
-                  <button key={key} onClick={() => { setOCurrentCondicion(key); setOPhase('asking-obs') }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all hover:scale-105 ${info.bgClass}`}>
-                    {info.label}
+            {liveCall.lastUserText && <div className="corovoz-user-message"><span>TÚ</span><p>{liveCall.lastUserText}</p></div>}
+            {liveCall.lastAgentText && <div className="corovoz-response" role="status" aria-live="polite"><p>{liveCall.lastAgentText}</p></div>}
+            {isLiveProcessing && <div role="status" className="corovoz-processing"><span className="corovoz-dots"><i /><i /><i /></span>CoroVoz está actuando en pantalla...</div>}
+            {liveCall.error && <p role="alert" className="corovoz-error">{liveCall.error}</p>}
+            {!liveCall.lastUserText && (
+              <div className="corovoz-examples">
+                <span className="corovoz-eyebrow">DI O PULSA EN LA LLAMADA</span>
+                {liveCallExamples.map(example => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => {
+                      if (!liveCall.active) {
+                        void liveCall.startCall().then(() => liveCall.sendTextInCall(example))
+                      } else {
+                        void liveCall.sendTextInCall(example)
+                      }
+                    }}
+                  >
+                    {example}<span aria-hidden="true">↗</span>
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 h-px bg-white/10" />
-                <span className="text-[10px] text-white/20">o dictar</span>
-                <div className="flex-1 h-px bg-white/10" />
-              </div>
-              <button onClick={() => oListenForField('condicion')}
-                className="w-full py-2.5 bg-rose-500/15 border border-rose-400/30 text-rose-300 rounded-xl font-medium hover:bg-rose-500/25 transition-all flex items-center justify-center gap-2 text-sm">
-                <MicIcon className="w-4 h-4 text-rose-300" fill />
-                Dictar condición
-              </button>
-            </div>
-          )}
-
-          {/* ── Confirming condición ──────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'confirming-condicion' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-emerald-500/8 border border-emerald-500/20 rounded-xl p-4 text-center">
-                <p className="text-xs text-emerald-400 mb-2" style={{ fontFamily: 'Outfit' }}>CONDICIÓN DETECTADA</p>
-                <p className="text-lg font-bold text-white">{oLiveText}</p>
-                <p className="text-xs text-white/30 mt-1">Pieza #{oCurrentPieza}</p>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setOLiveText(''); setOPhase('asking-condicion') }}
-                  className="flex-1 py-2.5 bg-white/8 text-white/60 rounded-xl text-sm font-medium hover:bg-white/15 transition-colors">
-                  Cambiar
-                </button>
-                <button onClick={oConfirmCondicion}
-                  className="flex-2 px-4 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
-                  Confirmar
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Asking observación ───────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'asking-obs' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-white/5 rounded-lg px-3 py-2 flex items-center gap-2">
-                <span className="text-xs text-violet-400 font-semibold">Pieza #{oCurrentPieza}</span>
-                <span className="text-[10px] text-white/20">·</span>
-                <span className={`text-[10px] font-medium px-2 py-0.5 rounded border ${CONDICIONES[oCurrentCondicion]?.bgClass || 'bg-white/10 text-white/50 border-white/20'}`}>
-                  {CONDICIONES[oCurrentCondicion]?.label || oCurrentCondicion}
-                </span>
-              </div>
-              <div className="bg-violet-500/10 border border-violet-500/20 rounded-xl p-4">
-                <p className="text-xs text-violet-400/60 uppercase tracking-wider mb-1" style={{ fontFamily: 'Outfit' }}>Observación</p>
-                <p className="text-white text-sm font-medium">¿Alguna observación adicional para la pieza #{oCurrentPieza}?</p>
-              </div>
-              <button onClick={() => oListenForField('obs')}
-                className="w-full py-2.5 bg-rose-500/15 border border-rose-400/30 text-rose-300 rounded-xl font-medium hover:bg-rose-500/25 transition-all flex items-center justify-center gap-2 text-sm">
-                <MicIcon className="w-4 h-4 text-rose-300" fill />
-                Dictar observación
-              </button>
-              <button onClick={oSkipObs}
-                className="w-full py-2 text-xs text-amber-400/50 hover:text-amber-400 transition-colors">
-                Saltar (sin observación)
-              </button>
-            </div>
-          )}
-
-          {/* ── Confirming observación ────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'confirming-obs' && (
-            <div className="p-5 space-y-4 question-enter">
-              <div className="bg-emerald-500/8 border border-emerald-500/20 rounded-xl p-4">
-                <p className="text-xs text-emerald-400 mb-2" style={{ fontFamily: 'Outfit' }}>OBSERVACIÓN</p>
-                <p className="text-sm text-white">{oLiveText}</p>
-                <p className="text-xs text-white/30 mt-2">Pieza #{oCurrentPieza} · {CONDICIONES[oCurrentCondicion]?.label}</p>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setOLiveText(''); setOPhase('asking-obs') }}
-                  className="flex-1 py-2.5 bg-white/8 text-white/60 rounded-xl text-sm font-medium hover:bg-white/15 transition-colors">
-                  Repetir
-                </button>
-                <button onClick={oConfirmObs}
-                  className="flex-2 px-4 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
-                  Confirmar
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Asking: more pieces? ─────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'asking-more' && (
-            <div className="p-5 space-y-4 question-enter">
-              {/* Just registered piece */}
-              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center">
-                    <svg className="w-3.5 h-3.5 text-emerald-400 step-complete" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7"/></svg>
-                  </div>
-                  <p className="text-xs text-emerald-400 font-semibold" style={{ fontFamily: 'Outfit' }}>Pieza registrada</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xl font-bold text-white" style={{ fontFamily: 'Outfit' }}>#{oPiezas[oPiezas.length - 1]?.numero}</span>
-                  <span className={`text-xs font-medium px-2 py-0.5 rounded border ${CONDICIONES[oPiezas[oPiezas.length - 1]?.condicion]?.bgClass || ''}`}>
-                    {CONDICIONES[oPiezas[oPiezas.length - 1]?.condicion]?.label}
-                  </span>
-                </div>
-                {oPiezas[oPiezas.length - 1]?.observacion && (
-                  <p className="text-xs text-white/50 mt-1">{oPiezas[oPiezas.length - 1]?.observacion}</p>
-                )}
-              </div>
-
-              <p className="text-sm text-white text-center font-medium">¿Quieres registrar otra pieza?</p>
-
-              <div className="flex gap-2">
-                <button onClick={oGoToSummary}
-                  className="flex-1 py-2.5 bg-white/8 text-white/60 rounded-xl text-sm font-medium hover:bg-white/15 transition-colors">
-                  No, ir al resumen
-                </button>
-                <button onClick={oAddAnother}
-                  className="flex-2 px-4 py-2.5 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-500 transition-colors flex items-center justify-center gap-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>
-                  Sí, otra pieza
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Summary ──────────────────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'summary' && (
-            <div className="p-5 space-y-3">
-              {/* Progress */}
-              <div className="flex items-center gap-2 mb-1">
-                <div className="flex-1 h-1.5 bg-white/8 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-violet-500 to-emerald-500 rounded-full transition-all"
-                    style={{ width: oPiezas.length > 0 ? '100%' : '0%' }} />
-                </div>
-                <span className="text-xs text-white/40 shrink-0">{oPiezas.length} pieza{oPiezas.length !== 1 ? 's' : ''}</span>
-              </div>
-
-              {oPiezas.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-sm text-white/30">No hay piezas registradas</p>
-                  <button onClick={oAddAnother} className="mt-2 text-xs text-violet-400 hover:text-violet-300 font-semibold">
-                    + Agregar pieza
-                  </button>
-                </div>
-              ) : (
-                oPiezas.map((pieza, i) => {
-                  const condInfo = CONDICIONES[pieza.condicion]
-                  return (
-                    <div key={i} className="rounded-xl border border-white/10 bg-white/5 overflow-hidden">
-                      <div className="flex items-center gap-3 px-4 py-3">
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: condInfo?.color || '#6B7280' }}>
-                          <span className="text-xs font-bold text-white">{pieza.numero}</span>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-white">Pieza #{pieza.numero}</span>
-                            <span className={`text-[10px] font-medium px-2 py-0.5 rounded border ${condInfo?.bgClass || 'bg-white/10 text-white/50 border-white/20'}`}>
-                              {condInfo?.label || pieza.condicion}
-                            </span>
-                          </div>
-                          {pieza.observacion && (
-                            <p className="text-xs text-white/40 mt-0.5 truncate">{pieza.observacion}</p>
-                          )}
-                        </div>
-                        <button onClick={() => oRemovePieza(i)}
-                          className="p-1 rounded text-white/15 hover:text-rose-400 hover:bg-rose-500/10 transition-colors" title="Eliminar">
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })
-              )}
-
-              {/* Add more */}
-              <button onClick={oAddAnother}
-                className="w-full py-2 rounded-xl border border-dashed border-white/10 text-xs text-white/30 hover:text-violet-400 hover:border-violet-400/30 transition-all flex items-center justify-center gap-1.5">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>
-                Agregar otra pieza
-              </button>
-
-              {/* Actions */}
-              <div className="flex gap-2 pt-2">
-                <button onClick={backToModeSelect}
-                  className="flex-1 py-2.5 bg-white/8 text-white/60 rounded-xl text-sm font-medium hover:bg-white/15 transition-colors">
-                  Descartar
-                </button>
-                <button onClick={oSave} disabled={oPiezas.length === 0}
-                  className={`flex-2 px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
-                    oPiezas.length === 0 ? 'bg-emerald-500/30 text-white/40 cursor-not-allowed' : 'bg-emerald-500 text-white hover:bg-emerald-400'
-                  }`}>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
-                  Guardar en odontograma
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── Saved ────────────────────────────────────────────────────── */}
-          {mode === 'odontograma' && oPhase === 'saved' && (
-            <div className="p-5 text-center">
-              <div className="w-14 h-14 bg-emerald-500 rounded-full flex items-center justify-center mx-auto mb-3">
-                <svg className="w-7 h-7 text-white step-complete" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7"/></svg>
-              </div>
-              <p className="text-white font-semibold text-base" style={{ fontFamily: 'Outfit' }}>Odontograma actualizado</p>
-              <p className="text-white/50 text-sm mt-1">{oPiezas.length} pieza{oPiezas.length !== 1 ? 's' : ''} registrada{oPiezas.length !== 1 ? 's' : ''}</p>
-              <div className="flex items-center justify-center gap-1.5 mt-3 text-white/30 text-xs">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                {new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
-              </div>
-            </div>
-          )}
-
+            )}
+          </> : <>
+            {mode === 'odontograma' && <div className={`corovoz-context ${!target?.editable ? 'is-warning' : ''}`}>
+              <div><span className="corovoz-eyebrow">ODONTOGRAMA ABIERTO</span><strong>{target?.patientName || 'Selecciona un paciente'}</strong></div>
+              {target ? <button className="corovoz-link" onClick={() => void saveDraft()} disabled={!target.editable || busy || Boolean(proposalForm)}>Guardar borrador</button> : <button className="corovoz-link" onClick={() => navigate('/app/pacientes')}>Ir a Pacientes</button>}
+              <p>{target?.editable ? speech.sendMode === 'pause' ? 'Confirmar aplica y guarda el hallazgo en el borrador.' : 'Confirma el hallazgo y guarda el borrador para conservarlo.' : target ? 'Versión en consulta, cargando o guardándose. Espera o abre una versión editable.' : 'Abre la ficha del paciente y su odontograma.'}</p>
+            </div>}
+            {lastPrompt && <div className="corovoz-user-message"><span>TÚ</span><p>{lastPrompt}</p></div>}
+            {reply && <div className="corovoz-response" role="status" aria-live="polite" aria-atomic="true"><p>{reply}</p></div>}
+            {busy && <div role="status" className="corovoz-processing"><span className="corovoz-dots"><i /><i /><i /></span>Preparando tu respuesta</div>}
+            {visibleSpeechError && <p role="alert" className="corovoz-error">{visibleSpeechError}</p>}
+            {speech.notice && <p role="status" className="corovoz-hint">{speech.notice}</p>}
+            {speech.interim && <p className="corovoz-interim">{speech.interim}</p>}
+            {answer && destination && <button className="corovoz-primary" onClick={() => {
+              speech.stop()
+              const { appointmentId, selectedDate } = answer.agendaContext || {}
+              if (answer.route === '/app/agenda' && appointmentId && selectedDate) {
+                navigate(destination, { state: { coroVozAppointmentTarget: { id: appointmentId, date: selectedDate } } })
+              } else {
+                navigate(destination)
+              }
+            }}>{answer.targetLabel} <span aria-hidden="true">↗</span></button>}
+            {appointmentDraft && mode === 'general' && <div className="corovoz-detail"><strong>Formulario de cita abierto</strong><p>Completa los campos por voz o directamente en el formulario. Revisa y pulsa Agendar Cita para guardar.</p><button className="corovoz-link" onClick={() => { closeAppointment(); setAppointmentQuestion(''); setAnswer(null) }}>Descartar borrador</button></div>}
+            {answer?.suggestions?.length ? <div className="corovoz-choices" aria-label="Opciones para aclarar la pregunta">{answer.suggestions.map((option, index) => <button key={option.intent} disabled={busy} aria-pressed={selectedOption === option.label} onClick={() => choose(option.label, () => void handleInput(lastPrompt, selectedPatient, option.intent))}><span>{index + 1}</span>{option.label}</button>)}</div> : null}
+            {mode === 'general' && patientQuestion && <div className="corovoz-detail"><p className="corovoz-hint">Consulta pendiente: {patientQuestion.question}</p><div className="corovoz-choices" aria-label="Coincidencias de pacientes">{patientQuestion.choices.map((patient, index) => <button key={patient.id} disabled={busy} aria-pressed={selectedOption === patient.name} onClick={() => choose(patient.name, () => void handleInput(patientQuestion.question, patient.id, undefined, true))}><span>{index + 1}</span><div>{patient.name}<small>{patient.documentHint}</small></div></button>)}</div><button className="corovoz-link" onClick={() => setPatientQuestion(null)}>Descartar consulta pendiente</button></div>}
+            {mode === 'general' && appointmentQuestion && <div className="corovoz-detail"><p>Cita pendiente: {appointmentQuestion}</p><button className="corovoz-link" onClick={() => setAppointmentQuestion('')}>Descartar</button></div>}
+            {mode === 'general' && selectedPatient && <div className="corovoz-detail"><strong>{selectedPatientName}</strong><p>Puedes preguntar por su siguiente cita o indicar otro paciente.</p><button className="corovoz-link" onClick={() => { setSelectedPatient(null); setSelectedPatientName(''); setPatientQuestion(null); setAnswer(null); setConversation([]); setAgendaContext(null) }}>Olvidar paciente y conversación</button></div>}
+            {mode === 'general' && conversation.length > 1 && <details className="corovoz-detail"><summary>Conversación reciente ({conversation.length})</summary>{conversation.slice(0, -1).map((turn, index) => <div className="corovoz-history" key={index}><strong>{turn.question}</strong><p>{turn.answer}</p></div>)}</details>}
+            {mode === 'odontograma' && dentalPiece && <p className="corovoz-hint">Pieza <strong>{dentalPiece}</strong> · puedes continuar sin repetir el número.</p>}
+            {mode === 'odontograma' && dialog && <div className="corovoz-detail" aria-label="Edición de la propuesta">
+              <strong>{dialog.field ? `Nuevo valor de ${FIELD_LABELS[dialog.field]}` : dialog.action === 'edit' ? '¿Qué parte quieres editar?' : '¿Qué parte quieres eliminar?'}</strong>
+              {!dialog.field && <div className="corovoz-choices">{(Object.keys(FIELD_LABELS) as DentalField[]).map(field => <button key={field} disabled={busy} onClick={() => choose(FIELD_LABELS[field], () => choosePart(dialog.action, field))}>{FIELD_LABELS[field]}</button>)}{dialog.action === 'remove' && <button disabled={busy} onClick={() => choose('Todo', () => choosePart('remove', 'all'))}>Todo</button>}</div>}
+              {dialog.field === 'surface' && !dentalOptions.length && <div className="corovoz-choices" aria-label="Superficies dentales">{['Mesial', 'Distal', 'Oclusal', 'Vestibular', 'Lingual', 'General'].map(surface => <button key={surface} disabled={busy} onClick={() => choose(surface, () => void handleInput(surface))}>{surface}</button>)}</div>}
+            </div>}
+            {mode === 'odontograma' && dentalOptions.length > 0 && <div aria-label="Opciones del odontograma" className="corovoz-choices">{dentalOptions.map((option, index) => <button key={option.value} disabled={busy} aria-pressed={selectedOption === option.label} onClick={() => choose(option.label, () => void handleInput(option.value))}><span>{index + 1}</span>{option.label}</button>)}</div>}
+            {selectedOption && <div className="corovoz-selection" role="status"><CoroVozIcon name="check" />Elegiste: {selectedOption}</div>}
+            {proposalForm && <div aria-label="Formulario de la propuesta" className="corovoz-proposal">
+              <div className="corovoz-proposal-title"><CoroVozIcon name="tooth" /><strong>Revisa tu hallazgo</strong><span>{pending ? 'Por confirmar' : 'En curso'}</span></div>
+              <dl><dt>Pieza / diente</dt><dd>{proposalForm.piece || 'Pendiente'}</dd><dt>Condición</dt><dd>{proposalForm.condition ? LABELS[proposalForm.condition] : 'Pendiente'}</dd><dt>Observación</dt><dd>{proposalForm.note || 'Sin observación (opcional)'}</dd><dt>Cara</dt><dd>{proposalForm.surface === 'GENERAL' ? 'General (diente completo)' : proposalForm.surface.toLowerCase()}</dd></dl>
+              {!pending && <p className="corovoz-hint">Completa o aclara pieza y condición para confirmar. Puedes añadir los campos en cualquier orden.</p>}
+              {pending && !dialog && <p className="corovoz-hint">{target?.describe(pending.finding)}</p>}
+              <div className="corovoz-proposal-actions"><button className="corovoz-primary" onClick={confirmProposal} disabled={!pending || !target?.editable || !!dialog || busy}><CoroVozIcon name="check" />Correcto: agregar</button><button className="corovoz-link" disabled={busy} onClick={() => void handleInput('corovoz edita')}>Editar</button><button className="corovoz-link is-danger" disabled={busy} onClick={() => void handleInput('corovoz elimina')}>Eliminar propuesta</button></div>
+            </div>}
+            {mode === 'odontograma' && (proposalForm || dentalFragment) && <button className="corovoz-link" onClick={repeatDictation} disabled={busy}>Repetir propuesta</button>}
+            {!lastPrompt && !pending && <div className="corovoz-examples"><span className="corovoz-eyebrow">PRUEBA CON UNA IDEA</span>{(mode === 'general' ? generalExamples : ['Corona en pieza catorce', 'Caries en diente treinta y seis cara oclusal']).map(example => <button key={example} onClick={() => setInput(example)}>{example}<span aria-hidden="true">↗</span></button>)}</div>}
+          </>}
         </div>
+        {mode && <div className="corovoz-composer-area">
+          <form onSubmit={submit} className="corovoz-composer">
+            <label htmlFor="corovoz-text" className="sr-only">{mode === 'llamada' ? 'Mensaje en llamada' : mode === 'general' ? 'Tu pregunta' : 'Hallazgo o comando'}</label>
+            <textarea id="corovoz-text" value={input} onChange={e => setInput(e.target.value)} maxLength={600} rows={2} placeholder={mode === 'llamada' ? 'También puedes escribirle a CoroVoz durante la llamada…' : mode === 'general' ? 'Escribe tu pregunta…' : 'Dicta o escribe un hallazgo…'} />
+            <button type="submit" className="corovoz-icon corovoz-send" title="Enviar mensaje" aria-label="Enviar" disabled={busy || !input.trim()}><CoroVozIcon name="send" /></button>
+          </form>
+          {mode !== 'llamada' && <details className="corovoz-settings">
+            <summary><CoroVozIcon name="settings" /><span>{speech.sendMode === 'manual' ? 'Envío manual' : 'Automático · 3,5 s'}</span><span className="corovoz-settings-label">Ajustes</span></summary>
+            <div className="corovoz-settings-body">
+              <label>Enviar dictado<select aria-label="Envío del dictado" value={speech.sendMode} onChange={e => speech.setSendMode(e.target.value as 'manual' | 'pause')}><option value="manual">Revisar y pulsar Enviar</option><option value="pause">Al pausar 3,5 segundos</option></select></label>
+              <label><input type="checkbox" checked={activationSound} onChange={e => setActivationSound(e.target.checked)} />Sonido al activar el micrófono</label>
+              <p>La señal sonora se silencia al desactivar la voz. En modo manual, la pausa deja el dictado listo para revisar.</p>
+              {mode === 'odontograma' && <p>Una pieza y condición por vez. Puedes decir «observación», «repetir propuesta», «confirmar», «editar diente», «editar condición», «editar observación», «editar cara», «eliminar» o «eliminar todo». Eliminar afecta solo la propuesta. «Guardar borrador» conserva los cambios.</p>}
+            </div>
+          </details>}
+        </div>}
+      </section>}
+      <div className="corovoz-companion">
+        {expanded && mode && mode !== 'llamada' && <div className="corovoz-controls">
+          <div className="corovoz-status" role="status"><span className="corovoz-status-dot" />{status}</div>
+          <div className="corovoz-toolbar" role="group" aria-label="Controles de voz">
+            <button type="button" className={`corovoz-icon corovoz-mic ${speech.listening ? 'is-active' : ''}`} onClick={() => { clearVisualFeedback(); if (speech.listening) speech.stop(); else void speech.start() }} disabled={!speech.supported || speech.phase === 'PREPARING_MIC' || speech.transcribing || busy || (mode === 'odontograma' && !target?.editable)} title={micLabel} aria-label={micLabel} aria-pressed={speech.listening}><CoroVozIcon name={speech.listening ? 'stop' : 'mic'} /></button>
+            <button type="button" className="corovoz-icon" onClick={() => { readAloudRef.current = !readAloud; setReadAloud(!readAloud); if (readAloud) speech.interrupt() }} title={readAloud ? 'Desactivar voz' : 'Activar voz'} aria-label="Leer respuestas" aria-pressed={readAloud}><CoroVozIcon name={readAloud ? 'volume' : 'mute'} /></button>
+            {speech.speaking && <button type="button" className="corovoz-icon" onClick={speech.interrupt} title="Interrumpir respuesta" aria-label="Interrumpir respuesta"><CoroVozIcon name="pause" /></button>}
+            {speech.enabled && speech.sendMode === 'manual' && <button type="button" className="corovoz-icon" onClick={() => void speech.finish()} disabled={busy || !speech.listening} title="Terminé: enviar dictado" aria-label="Terminé: enviar"><CoroVozIcon name="send" /></button>}
+          </div>
+          {speech.listening && <div role="meter" aria-label="Nivel del micrófono" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(speech.level * 100)} className="corovoz-meter"><span style={{ width: `${Math.round(speech.level * 100)}%` }} /></div>}
+          {!speech.supported && <p className="corovoz-hint">Usa HTTPS o localhost para hablar.</p>}
+          {speech.enabled && speech.sendMode === 'pause' && awaitingDentalReply && <p className="corovoz-hint">Seguimos por voz al terminar la respuesta.</p>}
+        </div>}
+        {(expanded && mode === 'llamada' || (!expanded && liveCall.active)) && (
+          <div className="corovoz-controls">
+            <div className="corovoz-status" role="status"><span className="corovoz-status-dot" />{status}</div>
+            {liveCall.active && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className={`corovoz-icon ${liveCall.isMuted ? 'is-active' : ''}`}
+                  onClick={liveCall.toggleMute}
+                  title={liveCall.isMuted ? 'Activar micrófono' : 'Silenciar micrófono (Mute)'}
+                  aria-label={liveCall.isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
+                  aria-pressed={liveCall.isMuted}
+                  style={{ width: '30px', height: '30px', background: liveCall.isMuted ? '#ffe4e6' : '#f1f5f9', color: liveCall.isMuted ? '#be123c' : '#0b3d3a' }}
+                >
+                  <CoroVozIcon name={liveCall.isMuted ? 'mute' : 'mic'} />
+                </button>
+                {liveCall.status === 'speaking' && (
+                  <button
+                    type="button"
+                    className="corovoz-icon"
+                    onClick={liveCall.interruptSpeech}
+                    title="Interrumpir explicación y hablar"
+                    aria-label="Interrumpir explicación"
+                    style={{ width: '30px', height: '30px', background: '#f1f5f9' }}
+                  >
+                    <CoroVozIcon name="pause" />
+                  </button>
+                )}
+                <div role="meter" aria-label="Nivel del micrófono en llamada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(liveCall.micLevel * 100)} className="corovoz-meter" style={{ margin: 0 }}>
+                  <span style={{ width: `${Math.round(liveCall.micLevel * 100)}%` }} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <button type="button" className="corovoz-mascot" onClick={expanded ? minimize : onOpen} aria-label={expanded ? 'Minimizar CoroVoz' : 'Abrir CoroVoz'} aria-expanded={expanded} title={expanded ? 'Minimizar CoroVoz' : 'Habla con Coronix'}>
+          <CoroVozMascot state={state} />
+          {!expanded && <span className="corovoz-launch-label">CoroVoz</span>}
+        </button>
       </div>
-    </div>
+    </aside>
   )
 }

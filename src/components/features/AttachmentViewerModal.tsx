@@ -1,5 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import {
+  Sparkles,
+  PenTool,
+  PanelRight,
+  Download,
+  X,
+  Search,
+  RotateCcw,
+  Send,
+  AlertTriangle,
+} from 'lucide-react'
+import {
   AttachmentDto,
   MlBboxPixels,
   MlFindingItem,
@@ -506,7 +517,8 @@ export default function AttachmentViewerModal({
                         : 'bg-amber-500/20 text-amber-200 border-amber-400/30 animate-pulse'
                     }`}
                   >
-                    🤖 IA YOLOv8n · {currentAttachment.iaEstadoRevision} ({findings.length})
+                    <Sparkles className="w-3 h-3 inline mr-1" strokeWidth={2} />
+                    IA YOLOv8n · {currentAttachment.iaEstadoRevision} ({findings.length})
                   </span>
                 )}
               </div>
@@ -552,14 +564,14 @@ export default function AttachmentViewerModal({
                   }`}
                   title="Dibujar manualmente un recuadro sobre una caries no detectada por la IA"
                 >
-                  <span>＋</span>
+                  <PenTool className="w-3.5 h-3.5" strokeWidth={1.75} />
                   {isDrawingMode ? 'Cancelar Trazo' : 'Marcar Manual'}
                 </button>
                 {!hasMlAnalysis ? (
                   <button
                     onClick={() => handleRunMl(0.25)}
                     disabled={isAnalyzingMl || loading}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                    className="h-8 flex items-center gap-1.5 px-3.5 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isAnalyzingMl ? (
                       <>
@@ -568,7 +580,7 @@ export default function AttachmentViewerModal({
                       </>
                     ) : (
                       <>
-                        <span>🤖</span>
+                        <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
                         Analizar con IA
                       </>
                     )}
@@ -576,14 +588,15 @@ export default function AttachmentViewerModal({
                 ) : (
                   <button
                     onClick={() => setShowMlPanel(!showMlPanel)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                    className={`h-8 px-3 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                       showMlPanel
                         ? 'bg-[#B8F2C2]/15 text-[#B8F2C2] border-[#B8F2C2]/40'
                         : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
                     }`}
                     title="Abrir o cerrar panel lateral de revisión"
                   >
-                    📋 Panel IA ({findings.length})
+                    <PanelRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Panel IA ({findings.length})</span>
                   </button>
                 )}
               </>
@@ -608,23 +621,19 @@ export default function AttachmentViewerModal({
             <button
               onClick={handleDownload}
               disabled={!blobUrl || loading}
-              className="p-2 bg-white/5 hover:bg-white/15 text-slate-200 rounded-full border border-white/10 text-xs font-semibold transition-colors cursor-pointer"
+              className="h-8 w-8 flex items-center justify-center bg-white/5 hover:bg-white/15 text-slate-200 rounded-full border border-white/10 transition-colors cursor-pointer"
               title="Descargar archivo original"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
+              <Download className="w-4 h-4" strokeWidth={1.75} />
             </button>
 
             {/* Cerrar */}
             <button
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+              className="h-8 w-8 flex items-center justify-center text-slate-400 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
               title="Cerrar visor PACS"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -724,14 +733,15 @@ export default function AttachmentViewerModal({
                   setMagnifierEnabled((v) => !v)
                   setIsDrawingMode(false)
                 }}
-                className={`px-2.5 py-1 rounded-full font-semibold border transition-all cursor-pointer ${
+                className={`h-7 px-2.5 rounded-full font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   magnifierEnabled
                     ? 'bg-[#B8F2C2] text-[#0D3B2E] border-[#B8F2C2]'
                     : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
                 }`}
                 title="Lupa clínica interactiva 2.5× al pasar el cursor"
               >
-                🔍 Lupa 2.5×
+                <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Lupa 2.5×</span>
               </button>
 
               {/* Conmutador de Capas IA / Manual */}
@@ -762,10 +772,11 @@ export default function AttachmentViewerModal({
               <button
                 type="button"
                 onClick={resetPacsControls}
-                className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 font-semibold cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 font-semibold inline-flex items-center gap-1 cursor-pointer"
                 title="Restablecer filtros PACS y zoom"
               >
-                ↺ Reset
+                <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
+                <span>Reset</span>
               </button>
             </div>
           </div>
@@ -773,9 +784,12 @@ export default function AttachmentViewerModal({
 
         {/* Notificación de error de IA si ocurre */}
         {mlError && (
-          <div className="bg-rose-50 border-b border-rose-200 px-5 py-2 flex items-center justify-between text-xs text-rose-700">
-            <span>⚠️ {mlError}</span>
-            <button onClick={() => setMlError(null)} className="font-bold underline cursor-pointer">
+          <div className="bg-rose-950/80 border-b border-rose-500/30 px-5 py-2 flex items-center justify-between text-xs text-rose-200">
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" strokeWidth={1.75} />
+              {mlError}
+            </span>
+            <button onClick={() => setMlError(null)} className="font-semibold underline cursor-pointer">
               Cerrar
             </button>
           </div>
@@ -1397,11 +1411,16 @@ export default function AttachmentViewerModal({
                   <button
                     onClick={handleSendToOdontogram}
                     disabled={isSyncingOdontogram}
-                    className="w-full py-2.5 px-3 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-extrabold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                    className="w-full h-9 px-3 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {isSyncingOdontogram
-                      ? 'Sincronizando con Odontograma 3D...'
-                      : `🦷 Enviar ${validatedFindingsForOdontogram.length} validado(s) al Odontograma 3D`}
+                    {isSyncingOdontogram ? (
+                      <span>Sincronizando con Odontograma 3D...</span>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Enviar {validatedFindingsForOdontogram.length} validado(s) al Odontograma 3D</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}

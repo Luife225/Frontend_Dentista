@@ -1,5 +1,16 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
+  Camera,
+  FileText,
+  Mic,
+  AlertTriangle,
+  Clock,
+  Crosshair,
+  Check,
+  RotateCcw,
+  X,
+} from 'lucide-react'
+import {
   getCurrentOdontogram,
   getOdontogramHistory,
   saveOdontogramDraft,
@@ -525,50 +536,61 @@ export default function Odontogram({
       {voiceChanges && (
         <div
           role="status"
-          className="rounded-2xl border border-amber-200 bg-amber-50/90 backdrop-blur-sm px-4 py-3 text-xs font-medium text-amber-900 flex items-center justify-between gap-3"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 flex items-center gap-2.5"
         >
+          <Mic className="w-4 h-4 text-amber-700 shrink-0" strokeWidth={1.75} />
           <span>
-            🎙️ <strong>CoroVoz</strong> aplicó cambios en el borrador. Pulsa <strong>Guardar borrador</strong> para
+            <strong>CoroVoz</strong> aplicó cambios en el borrador. Pulsa <strong>Guardar borrador</strong> para
             conservarlos.
           </span>
         </div>
       )}
       {errorMessage && (
-        <div className="px-4 py-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-2xl flex items-center justify-between">
-          <span>⚠️ {errorMessage}</span>
-          <button onClick={() => setErrorMessage(null)} className="font-bold px-1">
-            ✕
+        <div className="px-4 py-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            {errorMessage}
+          </span>
+          <button onClick={() => setErrorMessage(null)} className="p-1 hover:bg-rose-100 rounded-lg cursor-pointer">
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
       )}
       {successMessage && (
-        <div className="px-4 py-3 bg-[#E7F9EC] border border-emerald-200 text-[#0D3B2E] text-xs font-medium rounded-2xl flex items-center justify-between">
-          <span>{successMessage}</span>
-          <button onClick={() => setSuccessMessage(null)} className="font-bold px-1">
-            ✕
+        <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 text-[#0D3B2E] text-xs font-medium rounded-xl flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-700 shrink-0" strokeWidth={2} />
+            {successMessage.replace(/^✓\s*/, '')}
+          </span>
+          <button onClick={() => setSuccessMessage(null)} className="p-1 hover:bg-emerald-100 rounded-lg cursor-pointer">
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
       )}
 
       {/* Historical Inspection Banner */}
       {isViewingHistorical && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 bg-amber-50/95 border border-amber-200 rounded-2xl text-amber-950 shadow-xs">
-          <div className="text-xs">
-            <p className="font-bold">
-              🕒 Visualizando Versión Histórica v{displayedVersion?.numeroVersion} · Solo Lectura
-            </p>
-            <p className="text-amber-800/80 text-[11px] mt-0.5">
-              {displayedVersion?.fechaConfirmacion
-                ? `Confirmado: ${new Date(displayedVersion.fechaConfirmacion).toLocaleString('es-PE')}`
-                : 'Registro archivado'}{' '}
-              · {displayedVersion?.hallazgos?.length || 0} hallazgo(s)
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-950">
+          <div className="flex items-start gap-2.5 text-xs">
+            <Clock className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" strokeWidth={1.75} />
+            <div>
+              <p className="font-semibold">
+                Visualizando Versión Histórica v{displayedVersion?.numeroVersion} · Solo Lectura
+              </p>
+              <p className="text-amber-800 text-xs mt-0.5 tabular-nums">
+                {displayedVersion?.fechaConfirmacion
+                  ? `Confirmado: ${new Date(displayedVersion.fechaConfirmacion).toLocaleString('es-PE')}`
+                  : 'Registro archivado'}{' '}
+                · {displayedVersion?.hallazgos?.length || 0} hallazgo(s)
+              </p>
+            </div>
           </div>
           <button
             onClick={handleReturnToCurrent}
-            className="px-4 py-2 bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold rounded-full transition-all"
+            className="h-8 px-3.5 bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            ↩ Volver a v{version?.numeroVersion} (Actual)
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Volver a v{version?.numeroVersion} (Actual)</span>
           </button>
         </div>
       )}
@@ -612,19 +634,21 @@ export default function Odontogram({
             <button
               type="button"
               onClick={handleDownload3DPng}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white/90 hover:bg-white border border-emerald-950/[0.08] rounded-full shadow-2xs transition-all"
+              className="h-9 px-3.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Descargar captura HD del modelo 3D"
             >
-              📸 PNG 3D
+              <Camera className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+              <span>PNG 3D</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleExportPdfReport}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white/90 hover:bg-white border border-emerald-950/[0.08] rounded-full shadow-2xs transition-all"
+            className="h-9 px-3.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Generar informe clínico imprimible / PDF"
           >
-            📄 Exportar PDF
+            <FileText className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+            <span>Exportar PDF</span>
           </button>
 
           {!isViewingHistorical && isOdontologo && !isConfirmed && (
@@ -633,7 +657,7 @@ export default function Odontogram({
                 type="button"
                 disabled={isSaving}
                 onClick={handleSaveDraft}
-                className="px-4 py-2 text-xs font-bold text-[#0D3B2E] bg-[#B8F2C2] hover:bg-[#a3ebb0] rounded-full transition-all disabled:opacity-50 shadow-2xs"
+                className="h-9 px-4 text-xs font-semibold text-[#0D3B2E] bg-[#B8F2C2] hover:bg-[#a3ebb0] rounded-full transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? 'Guardando...' : 'Guardar borrador'}
               </button>
@@ -641,7 +665,7 @@ export default function Odontogram({
                 type="button"
                 disabled={isSaving}
                 onClick={handleConfirmVersion}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-all disabled:opacity-50 shadow-sm"
+                className="h-9 px-4 text-xs font-semibold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Confirmar versión
               </button>
@@ -653,7 +677,7 @@ export default function Odontogram({
               type="button"
               disabled={isSaving}
               onClick={handleCreateNewVersion}
-              className="px-4 py-2 text-xs font-bold text-[#0D3B2E] bg-[#B8F2C2] hover:bg-[#a3ebb0] rounded-full transition-all shadow-xs disabled:opacity-50"
+              className="h-9 px-4 text-xs font-semibold text-[#0D3B2E] bg-[#B8F2C2] hover:bg-[#a3ebb0] rounded-full transition-colors disabled:opacity-50 cursor-pointer"
             >
               + Nueva versión evolución
             </button>
@@ -911,9 +935,10 @@ export default function Odontogram({
               <button
                 type="button"
                 onClick={() => threeRef.current?.focusTooth(inspectedPiece)}
-                className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#F4FAF7] hover:bg-[#B8F2C2]/60 text-[#0D3B2E] transition-colors"
+                className="h-8 px-3 rounded-full text-xs font-semibold bg-emerald-50 hover:bg-[#B8F2C2] text-[#0D3B2E] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                🎯 Enfocar en 3D
+                <Crosshair className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Enfocar en 3D</span>
               </button>
             )}
           </div>

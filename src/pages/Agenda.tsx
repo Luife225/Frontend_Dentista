@@ -8,6 +8,7 @@ import useAppointmentSlots from "../hooks/useAppointmentSlots"
 import { startAppointmentAttention } from "../services/clinicalEncounterService"
 
 import { useState, useEffect, useMemo, useRef } from "react"
+import { Calendar, CheckCircle2, Activity, Video, Plus } from "lucide-react"
 
 import { useNavigate, useLocation } from "react-router-dom"
 import { readCoroVozAppointment } from "../utils/coroVozAppointment"
@@ -1635,35 +1636,39 @@ export default function Agenda() {
 
               setShowModal(true)
             }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-all shadow-sm active:scale-98 cursor-pointer"
+            className="h-9 flex items-center gap-1.5 px-4 text-xs font-semibold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
           >
-            <Icon d="M12 4v16m8-8H4" className="w-3.5 h-3.5" />
-            Nueva cita
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Nueva cita</span>
           </button>
         </div>
 
         {/* Franja de Pulso Operativo */}
-        <div className="px-5 py-2 bg-white border-b border-emerald-950/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="px-5 py-2 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#F4FAF7] text-[#0D3B2E] font-bold border border-emerald-900/10">
-              📅 {agendaPulse.total} cita(s) visibles
+            <span className="h-7 px-2.5 rounded-full bg-slate-100 text-slate-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <Calendar className="w-3.5 h-3.5 text-[#0B3D3A]" strokeWidth={1.75} />
+              <span>{agendaPulse.total} cita(s) visibles</span>
             </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E7F9EC] text-[#0D3B2E] font-semibold">
-              ✓ {agendaPulse.confirmed} confirmada(s)
+            <span className="h-7 px-2.5 rounded-full bg-emerald-50 text-[#0D3B2E] font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" strokeWidth={1.75} />
+              <span>{agendaPulse.confirmed} confirmada(s)</span>
             </span>
             {agendaPulse.inAttention > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-cyan-50 text-cyan-800 font-semibold border border-cyan-200">
-                ● {agendaPulse.inAttention} en sillón
+              <span className="h-7 px-2.5 rounded-full bg-cyan-50 text-cyan-900 font-semibold border border-cyan-200 inline-flex items-center gap-1.5 tabular-nums">
+                <Activity className="w-3.5 h-3.5 text-cyan-700" strokeWidth={1.75} />
+                <span>{agendaPulse.inAttention} en sillón</span>
               </span>
             )}
             {agendaPulse.virtual > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 font-semibold">
-                📹 {agendaPulse.virtual} teleconsulta(s)
+              <span className="h-7 px-2.5 rounded-full bg-sky-50 text-sky-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                <Video className="w-3.5 h-3.5 text-sky-600" strokeWidth={1.75} />
+                <span>{agendaPulse.virtual} teleconsulta(s)</span>
               </span>
             )}
           </div>
-          <span className="text-[10px] font-mono text-slate-400">
-            Hora clínica Lima: <strong className="text-slate-600">{nowLima.label}</strong>
+          <span className="text-xs font-mono text-slate-500 tabular-nums">
+            Hora Lima: <strong className="text-slate-800">{nowLima.label}</strong>
           </span>
         </div>
 
@@ -1872,8 +1877,9 @@ export default function Agenda() {
                                   {c.motivo || "Consulta general"}
                                 </p>
                                 {c.modalidad === "VIRTUAL" && (
-                                  <span className="text-[8px] font-bold bg-sky-100 text-sky-700 px-1.5 py-0.2 rounded-full shrink-0">
-                                    📹 Meet
+                                  <span className="text-[9px] font-semibold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
+                                    <Video className="w-2.5 h-2.5" strokeWidth={2} />
+                                    <span>Meet</span>
                                   </span>
                                 )}
                               </div>

@@ -1907,26 +1907,26 @@ function PacienteArchivosTab({
       )}
 
       {/* Header bar */}
-      <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-[24px] bg-[radial-gradient(ellipse_at_top_right,#DCF6EA_0%,#F4FAF7_50%,#FFFFFF_100%)] border border-emerald-950/[0.06]">
         <div>
           <h2
-            className="font-bold text-slate-800 text-base"
+            className="font-bold text-[#0F172A] text-lg tracking-tight"
             style={{ fontFamily: "Outfit" }}
           >
             {isRxMode
-              ? "Radiografías e Imágenes Diagnósticas"
+              ? "Estación de Radiografías e Imágenes IA"
               : "Documentos y Consentimientos"}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {isRxMode
-              ? "Radiografías panorámicas, periapicales y fotografías clínicas con control de visibilidad"
+              ? "Estudios panorámicos y periapicales con visor PACS, detección YOLOv8n y sincronización al Odontograma 3D"
               : "Consentimientos informados, recetas médicas, informes e indicaciones clínicas del paciente"}
           </p>
         </div>
 
         <button
           onClick={() => setShowUploadModal(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2 bg-[#111827] hover:bg-slate-800 text-white rounded-full text-xs font-semibold shadow-sm transition-all cursor-pointer"
         >
           <Icon d="M12 4v16m8-8H4" className="w-4 h-4" />
           {isRxMode ? "Subir Radiografía" : "Subir Documento"}
@@ -2007,25 +2007,25 @@ function PacienteArchivosTab({
               return (
                 <div
                   key={att.id}
-                  className="bg-white rounded-2xl border border-slate-100 p-4 hover:shadow-md transition-all flex flex-col justify-between space-y-3 group"
+                  className="bg-white rounded-[24px] border border-emerald-950/[0.06] p-4 shadow-[0_10px_28px_-18px_rgba(11,61,58,0.16)] hover:shadow-[0_16px_36px_-18px_rgba(11,61,58,0.22)] transition-all flex flex-col justify-between space-y-3 group"
                 >
                   <div>
                     {/* Visual Card Header */}
-                    <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800">
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#F4FAF7] text-[#0D3B2E] border border-emerald-900/10">
                           {att.tipoArchivo}
                         </span>
                         {att.iaNombreModelo && (
                           <span
-                            className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                               att.iaEstadoRevision === "CORREGIDO"
                                 ? "bg-purple-50 text-purple-700 border-purple-200"
                                 : att.iaEstadoRevision === "ACEPTADO"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-[#B8F2C2] text-[#0D3B2E] border-emerald-300/60"
                                 : att.iaEstadoRevision === "RECHAZADO"
                                 ? "bg-slate-100 text-slate-600 border-slate-300"
-                                : "bg-amber-50 text-amber-700 border-amber-200 animate-pulse"
+                                : "bg-amber-50 text-amber-800 border-amber-200 animate-pulse"
                             }`}
                           >
                             🤖 IA: {att.iaEstadoRevision || "Analizado"}
@@ -2033,9 +2033,9 @@ function PacienteArchivosTab({
                         )}
                       </div>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
                           att.esVisiblePaciente
-                            ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                            ? "bg-[#E7F9EC] text-[#0D3B2E]"
                             : "bg-slate-100 text-slate-500"
                         }`}
                       >
@@ -2043,22 +2043,24 @@ function PacienteArchivosTab({
                       </span>
                     </div>
 
-                    {/* Preview Thumbnail Box */}
+                    {/* Preview PACS Box */}
                     <div
                       onClick={() => setViewerAttachment(att)}
-                      className="w-full h-36 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center cursor-pointer relative group-hover:ring-2 group-hover:ring-cyan-500/50 transition-all"
+                      className="w-full h-36 bg-[radial-gradient(circle_at_center,#14232E_0%,#090F14_100%)] rounded-2xl overflow-hidden flex items-center justify-center cursor-pointer relative group-hover:ring-2 group-hover:ring-[#B8F2C2] transition-all"
                     >
-                      <div className="text-center p-3 text-white/50 space-y-1">
-                        <Icon
-                          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                          className="w-8 h-8 mx-auto text-cyan-400/80"
-                        />
-                        <p className="text-xs font-semibold text-slate-200 truncate max-w-[200px]">
+                      <div className="text-center p-3 text-white/60 space-y-1.5">
+                        <div className="w-10 h-10 rounded-2xl bg-[#B8F2C2]/12 border border-[#B8F2C2]/25 flex items-center justify-center mx-auto">
+                          <Icon
+                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                            className="w-5 h-5 text-[#B8F2C2]"
+                          />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-100 truncate max-w-[210px]">
                           {att.nombreOriginal}
                         </p>
-                        <p className="text-[10px] text-cyan-300 font-medium">
-                          Hacer clic para abrir visor
-                        </p>
+                        <span className="inline-block text-[10px] font-bold text-[#0D3B2E] bg-[#B8F2C2] px-2.5 py-0.5 rounded-full">
+                          Abrir Estación PACS
+                        </span>
                       </div>
                     </div>
 

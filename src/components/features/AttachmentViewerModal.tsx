@@ -68,7 +68,47 @@ export default function AttachmentViewerModal({
   const [isSyncingOdontogram, setIsSyncingOdontogram] = useState<boolean>(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
 
+  // Estados de Estación PACS Clínica (Brillo, Contraste, Negativo RX, Zoom, Lupa 2.5x, Capas)
+  const [pacsBrightness, setPacsBrightness] = useState<number>(100)
+  const [pacsContrast, setPacsContrast] = useState<number>(100)
+  const [pacsInvert, setPacsInvert] = useState<boolean>(false)
+  const [pacsZoom, setPacsZoom] = useState<number>(1)
+  const [pacsPreset, setPacsPreset] = useState<'ORIGINAL' | 'CARIES' | 'ENDODONCIA' | 'NEGATIVO'>('ORIGINAL')
+  const [layerFilter, setLayerFilter] = useState<'ALL' | 'AI' | 'MANUAL' | 'NONE'>('ALL')
+  const [magnifierEnabled, setMagnifierEnabled] = useState<boolean>(false)
+  const [magnifierPos, setMagnifierPos] = useState<{ xPct: number; yPct: number; clientX: number; clientY: number } | null>(null)
+
   const imageRef = useRef<HTMLImageElement | null>(null)
+
+  const applyPacsPreset = (preset: 'ORIGINAL' | 'CARIES' | 'ENDODONCIA' | 'NEGATIVO') => {
+    setPacsPreset(preset)
+    if (preset === 'ORIGINAL') {
+      setPacsBrightness(100)
+      setPacsContrast(100)
+      setPacsInvert(false)
+    } else if (preset === 'CARIES') {
+      setPacsBrightness(108)
+      setPacsContrast(148)
+      setPacsInvert(false)
+    } else if (preset === 'ENDODONCIA') {
+      setPacsBrightness(94)
+      setPacsContrast(180)
+      setPacsInvert(false)
+    } else if (preset === 'NEGATIVO') {
+      setPacsBrightness(104)
+      setPacsContrast(128)
+      setPacsInvert(true)
+    }
+  }
+
+  const resetPacsControls = () => {
+    applyPacsPreset('ORIGINAL')
+    setPacsZoom(1)
+    setMagnifierEnabled(false)
+    setMagnifierPos(null)
+  }
+
+  const pacsFilterCss = `brightness(${pacsBrightness}%) contrast(${pacsContrast}%)${pacsInvert ? ' invert(1)' : ''}`
 
   useEffect(() => {
     let activeUrl: string | null = null
@@ -265,8 +305,20 @@ export default function AttachmentViewerModal({
   }
 
   const handleImageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDrawingMode || !drawStartPct) return
     const pt = getRelativePercent(e.clientX, e.clientY)
+    if (magnifierEnabled && !isDrawingMode && pt && imageRef.current) {
+      const rect = imageRef.current.getBoundingClientRect()
+      setMagnifierPos({
+        xPct: pt.x,
+        yPct: pt.y,
+        clientX: e.clientX - rect.left,
+        clientY: e.clientY - rect.top,
+      })
+    } else if (magnifierPos) {
+      setMagnifierPos(null)
+    }
+
+    if (!isDrawingMode || !drawStartPct) return
     if (pt) {
       setDrawCurrentPct(pt)
     }
@@ -418,48 +470,48 @@ export default function AttachmentViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-5 bg-[#04070B]/92 backdrop-blur-md animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col overflow-hidden border border-slate-200">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/70">
+      <div className="bg-[#0B1218] rounded-[26px] shadow-[0_24px_80px_rgba(0,0,0,0.65)] w-full max-w-7xl max-h-[96vh] flex flex-col overflow-hidden border border-white/10 text-slate-100">
+        {/* Header PACS Clínico Oscuro */}
+        <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-[#090F14]">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs font-extrabold shrink-0 border ${
                 isImage
-                  ? 'bg-cyan-100 text-cyan-700'
+                  ? 'bg-[#B8F2C2]/15 text-[#B8F2C2] border-[#B8F2C2]/30'
                   : isPdf
-                  ? 'bg-rose-100 text-rose-700'
-                  : 'bg-slate-100 text-slate-700'
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                  : 'bg-slate-800 text-slate-300 border-slate-700'
               }`}
             >
-              {isImage ? 'IMG' : isPdf ? 'PDF' : 'DOC'}
+              {isImage ? 'PACS' : isPdf ? 'PDF' : 'DOC'}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-slate-800 text-sm truncate" style={{ fontFamily: 'Outfit' }}>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-white text-sm sm:text-base truncate" style={{ fontFamily: 'Outfit' }}>
                   {currentAttachment.nombreOriginal}
                 </h3>
                 {hasMlAnalysis && (
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                       currentAttachment.iaEstadoRevision === 'CORREGIDO'
-                        ? 'bg-purple-50 text-purple-700 border-purple-200'
+                        ? 'bg-purple-500/20 text-purple-200 border-purple-400/30'
                         : currentAttachment.iaEstadoRevision === 'ACEPTADO'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-[#B8F2C2]/20 text-[#B8F2C2] border-[#B8F2C2]/30'
                         : currentAttachment.iaEstadoRevision === 'RECHAZADO'
-                        ? 'bg-slate-100 text-slate-600 border-slate-300'
-                        : 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
+                        ? 'bg-slate-800 text-slate-400 border-slate-700'
+                        : 'bg-amber-500/20 text-amber-200 border-amber-400/30 animate-pulse'
                     }`}
                   >
-                    🤖 IA: {currentAttachment.iaEstadoRevision} ({findings.length})
+                    🤖 IA YOLOv8n · {currentAttachment.iaEstadoRevision} ({findings.length})
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
-                <span className="font-semibold text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.2 rounded">
+              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
+                <span className="font-semibold text-[#B8F2C2] bg-[#B8F2C2]/10 border border-[#B8F2C2]/20 px-2 py-0.2 rounded-full">
                   {currentAttachment.tipoArchivo}
                 </span>
                 <span>·</span>
@@ -467,28 +519,36 @@ export default function AttachmentViewerModal({
                 {currentAttachment.regionAnatomica && (
                   <>
                     <span>·</span>
-                    <span className="text-slate-600 font-medium truncate">{currentAttachment.regionAnatomica}</span>
+                    <span className="text-slate-300 font-medium truncate">{currentAttachment.regionAnatomica}</span>
                   </>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             {/* Botón de análisis IA y marcado manual si es odontólogo y es imagen */}
             {isDentistOrAdmin && isImage && (
               <>
                 <button
                   onClick={() => {
-                    setIsDrawingMode((prev) => !prev)
+                    setIsDrawingMode((prev) => {
+                      const next = !prev
+                      if (next) {
+                        setMagnifierEnabled(false)
+                        setMagnifierPos(null)
+                      }
+                      return next
+                    })
                     setShowMlBoxes(true)
+                    setLayerFilter('ALL')
                     setShowMlPanel(true)
                   }}
                   disabled={loading}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${
                     isDrawingMode
-                      ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
-                      : 'bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100'
+                      ? 'bg-[#B8F2C2] text-[#0D3B2E] border-[#B8F2C2] shadow-sm'
+                      : 'bg-white/5 text-slate-200 border-white/15 hover:bg-white/10'
                   }`}
                   title="Dibujar manualmente un recuadro sobre una caries no detectada por la IA"
                 >
@@ -499,45 +559,32 @@ export default function AttachmentViewerModal({
                   <button
                     onClick={() => handleRunMl(0.25)}
                     disabled={isAnalyzingMl || loading}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
                   >
                     {isAnalyzingMl ? (
                       <>
-                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        Analizando radiografía...
+                        <div className="w-3.5 h-3.5 border-2 border-[#0D3B2E] border-t-transparent rounded-full animate-spin" />
+                        Analizando RX...
                       </>
                     ) : (
                       <>
                         <span>🤖</span>
-                        Analizar con Asistente IA
+                        Analizar con IA
                       </>
                     )}
                   </button>
                 ) : (
-                  <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
-                    <button
-                      onClick={() => setShowMlBoxes(!showMlBoxes)}
-                      className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                        showMlBoxes
-                          ? 'bg-white text-cyan-700 font-bold shadow-xs'
-                          : 'text-slate-500 hover:text-slate-700'
-                      }`}
-                      title="Activar u ocultar cajas delimitadoras"
-                    >
-                      {showMlBoxes ? '👁️ Cajas Visibles' : '🚫 Ocultar Cajas'}
-                    </button>
-                    <button
-                      onClick={() => setShowMlPanel(!showMlPanel)}
-                      className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                        showMlPanel
-                          ? 'bg-white text-blue-700 font-bold shadow-xs'
-                          : 'text-slate-500 hover:text-slate-700'
-                      }`}
-                      title="Abrir o cerrar panel lateral de revisión"
-                    >
-                      📋 Panel ({findings.length})
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => setShowMlPanel(!showMlPanel)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                      showMlPanel
+                        ? 'bg-[#B8F2C2]/15 text-[#B8F2C2] border-[#B8F2C2]/40'
+                        : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                    }`}
+                    title="Abrir o cerrar panel lateral de revisión"
+                  >
+                    📋 Panel IA ({findings.length})
+                  </button>
                 )}
               </>
             )}
@@ -547,13 +594,13 @@ export default function AttachmentViewerModal({
               <button
                 onClick={handleToggleVisibility}
                 disabled={isToggling}
-                className={`text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${
+                className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
                   currentAttachment.esVisiblePaciente
-                    ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                    : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
                 } disabled:opacity-50`}
               >
-                {isToggling ? '...' : currentAttachment.esVisiblePaciente ? 'Revocar' : 'Compartir'}
+                {isToggling ? '...' : currentAttachment.esVisiblePaciente ? 'Revocar paciente' : 'Compartir paciente'}
               </button>
             )}
 
@@ -561,8 +608,8 @@ export default function AttachmentViewerModal({
             <button
               onClick={handleDownload}
               disabled={!blobUrl || loading}
-              className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-              title="Descargar archivo"
+              className="p-2 bg-white/5 hover:bg-white/15 text-slate-200 rounded-full border border-white/10 text-xs font-semibold transition-colors cursor-pointer"
+              title="Descargar archivo original"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -572,8 +619,8 @@ export default function AttachmentViewerModal({
             {/* Cerrar */}
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Cerrar visor"
+              className="p-2 text-slate-400 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+              title="Cerrar visor PACS"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -581,6 +628,148 @@ export default function AttachmentViewerModal({
             </button>
           </div>
         </div>
+
+        {/* Barra de Herramientas PACS Diagnóstica (Solo para imágenes/radiografías) */}
+        {isImage && !loading && !error && (
+          <div className="px-4 py-2 bg-[#0D151D] border-b border-white/10 flex flex-wrap items-center justify-between gap-3 text-[11px] shrink-0">
+            {/* Presets Clínicos */}
+            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-white/10">
+              {(
+                [
+                  { id: 'ORIGINAL', label: 'Original' },
+                  { id: 'CARIES', label: 'Realce Caries' },
+                  { id: 'ENDODONCIA', label: 'Endodoncia' },
+                  { id: 'NEGATIVO', label: 'Negativo RX' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPacsPreset(p.id)}
+                  className={`px-2.5 py-1 rounded-full font-semibold transition-all cursor-pointer ${
+                    pacsPreset === p.id
+                      ? 'bg-[#B8F2C2] text-[#0D3B2E]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Sliders de Brillo & Contraste */}
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-slate-300">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Brillo</span>
+                <input
+                  type="range"
+                  min={40}
+                  max={200}
+                  value={pacsBrightness}
+                  onChange={(e) => {
+                    setPacsBrightness(Number(e.target.value))
+                    setPacsPreset('ORIGINAL')
+                  }}
+                  className="w-20 accent-[#B8F2C2] cursor-pointer"
+                />
+                <span className="font-mono text-[10px] text-slate-400 w-8">{pacsBrightness}%</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-slate-300">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Contraste</span>
+                <input
+                  type="range"
+                  min={50}
+                  max={240}
+                  value={pacsContrast}
+                  onChange={(e) => {
+                    setPacsContrast(Number(e.target.value))
+                    setPacsPreset('ORIGINAL')
+                  }}
+                  className="w-20 accent-[#B8F2C2] cursor-pointer"
+                />
+                <span className="font-mono text-[10px] text-slate-400 w-8">{pacsContrast}%</span>
+              </label>
+            </div>
+
+            {/* Controles de Zoom, Lupa 2.5x, Capas y Reset */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Zoom */}
+              <div className="flex items-center bg-black/40 border border-white/10 rounded-full overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setPacsZoom((z) => Math.max(1, Math.round((z - 0.25) * 100) / 100))}
+                  className="px-2.5 py-1 text-slate-300 hover:bg-white/10 hover:text-white font-bold cursor-pointer"
+                  title="Alejar"
+                >
+                  −
+                </button>
+                <span className="px-1.5 font-mono text-[10px] text-[#B8F2C2] font-bold">
+                  {Math.round(pacsZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPacsZoom((z) => Math.min(3, Math.round((z + 0.25) * 100) / 100))}
+                  className="px-2.5 py-1 text-slate-300 hover:bg-white/10 hover:text-white font-bold cursor-pointer"
+                  title="Acercar"
+                >
+                  +
+                </button>
+              </div>
+
+              {/* Lupa Clínica 2.5x */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMagnifierEnabled((v) => !v)
+                  setIsDrawingMode(false)
+                }}
+                className={`px-2.5 py-1 rounded-full font-semibold border transition-all cursor-pointer ${
+                  magnifierEnabled
+                    ? 'bg-[#B8F2C2] text-[#0D3B2E] border-[#B8F2C2]'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+                title="Lupa clínica interactiva 2.5× al pasar el cursor"
+              >
+                🔍 Lupa 2.5×
+              </button>
+
+              {/* Conmutador de Capas IA / Manual */}
+              {(hasMlAnalysis || findings.length > 0) && (
+                <select
+                  value={showMlBoxes ? layerFilter : 'NONE'}
+                  onChange={(e) => {
+                    const val = e.target.value as 'ALL' | 'AI' | 'MANUAL' | 'NONE'
+                    if (val === 'NONE') {
+                      setShowMlBoxes(false)
+                      setLayerFilter('NONE')
+                    } else {
+                      setShowMlBoxes(true)
+                      setLayerFilter(val)
+                    }
+                  }}
+                  className="bg-black/50 border border-white/15 text-slate-200 rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer focus:outline-none focus:border-[#B8F2C2]"
+                  title="Filtrar capas visibles"
+                >
+                  <option value="ALL">Capas: IA + Manual</option>
+                  <option value="AI">Solo IA YOLOv8n</option>
+                  <option value="MANUAL">Solo Manual</option>
+                  <option value="NONE">Imagen Limpia</option>
+                </select>
+              )}
+
+              {/* Reset PACS */}
+              <button
+                type="button"
+                onClick={resetPacsControls}
+                className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 font-semibold cursor-pointer"
+                title="Restablecer filtros PACS y zoom"
+              >
+                ↺ Reset
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Notificación de error de IA si ocurre */}
         {mlError && (
@@ -615,24 +804,36 @@ export default function AttachmentViewerModal({
                 onMouseDown={handleImageMouseDown}
                 onMouseMove={handleImageMouseMove}
                 onMouseUp={handleImageMouseUp}
-                onMouseLeave={handleImageMouseUp}
-                className={`relative inline-block max-w-full max-h-[75vh] ${
-                  isDrawingMode ? 'cursor-crosshair ring-2 ring-cyan-400 rounded-lg' : ''
+                onMouseLeave={() => {
+                  handleImageMouseUp()
+                  setMagnifierPos(null)
+                }}
+                style={{
+                  transform: `scale(${pacsZoom})`,
+                  transformOrigin: 'center center',
+                }}
+                className={`relative inline-block max-w-full max-h-[72vh] transition-transform duration-150 ${
+                  isDrawingMode
+                    ? 'cursor-crosshair ring-2 ring-[#B8F2C2] rounded-xl'
+                    : magnifierEnabled
+                    ? 'cursor-none'
+                    : ''
                 }`}
               >
                 {isDrawingMode && (
-                  <div className="absolute top-2 left-2 z-30 bg-cyan-950/90 text-cyan-100 border border-cyan-400/60 px-2.5 py-1 rounded-lg text-[11px] font-semibold pointer-events-none shadow-lg">
+                  <div className="absolute top-2 left-2 z-30 bg-[#0D151D]/95 text-[#B8F2C2] border border-[#B8F2C2]/40 px-3 py-1 rounded-full text-[11px] font-semibold pointer-events-none shadow-lg">
                     ✏️ Arrastra un recuadro sobre la zona con caries
                   </div>
                 )}
 
-                {/* Imagen base */}
+                {/* Imagen base con filtros PACS en GPU */}
                 <img
                   ref={imageRef}
                   src={blobUrl}
                   alt={currentAttachment.nombreOriginal}
                   draggable={false}
-                  className="max-h-[75vh] max-w-full object-contain rounded-lg shadow-2xl block"
+                  style={{ filter: pacsFilterCss }}
+                  className="max-h-[72vh] max-w-full object-contain rounded-xl shadow-[0_12px_50px_rgba(0,0,0,0.75)] block transition-[filter] duration-150"
                   onLoad={(e) => {
                     setImageNaturalDims({
                       width: e.currentTarget.naturalWidth,
@@ -640,6 +841,31 @@ export default function AttachmentViewerModal({
                     })
                   }}
                 />
+
+                {/* Lupa Clínica Interactiva 2.5x */}
+                {magnifierEnabled && !isDrawingMode && magnifierPos && (
+                  <div
+                    className="pointer-events-none absolute z-40 w-40 h-40 rounded-full border-2 border-[#B8F2C2] shadow-[0_0_30px_rgba(0,0,0,0.85)] overflow-hidden bg-black"
+                    style={{
+                      left: magnifierPos.clientX - 80,
+                      top: magnifierPos.clientY - 80,
+                    }}
+                  >
+                    <div
+                      className="w-full h-full"
+                      style={{
+                        backgroundImage: `url(${blobUrl})`,
+                        backgroundRepeat: 'no-repeat',
+                        backgroundSize: `${(imageRef.current?.clientWidth || 500) * 2.5}px ${(imageRef.current?.clientHeight || 400) * 2.5}px`,
+                        backgroundPosition: `${-magnifierPos.clientX * 2.5 + 80}px ${-magnifierPos.clientY * 2.5 + 80}px`,
+                        filter: pacsFilterCss,
+                      }}
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-3 h-3 border border-[#B8F2C2]/70 rounded-full" />
+                    </div>
+                  </div>
+                )}
 
                 {/* Caja temporal mientras el odontólogo arrastra */}
                 {drawStartPct && drawCurrentPct && (
@@ -672,7 +898,14 @@ export default function AttachmentViewerModal({
                 )}
 
                 {/* Cajas delimitadoras de IA y manuales superpuestas */}
-                {(hasMlAnalysis || findings.length > 0) && showMlBoxes && findings.map((f, idx) => {
+                {(hasMlAnalysis || findings.length > 0) && showMlBoxes && layerFilter !== 'NONE' && findings
+                  .filter((f) => {
+                    const isManual = (f.origin || '').toUpperCase() === 'MANUAL_ODONTOLOGO'
+                    if (layerFilter === 'AI') return !isManual
+                    if (layerFilter === 'MANUAL') return isManual
+                    return true
+                  })
+                  .map((f, idx) => {
                   const fId = f.findingId || f.finding_id || `hallazgo-${idx + 1}`
                   const b = f.bboxPixels || f.bbox_pixels
                   if (!b) return null
@@ -1164,11 +1397,11 @@ export default function AttachmentViewerModal({
                   <button
                     onClick={handleSendToOdontogram}
                     disabled={isSyncingOdontogram}
-                    className="w-full py-2 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                    className="w-full py-2.5 px-3 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-extrabold shadow-sm transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isSyncingOdontogram
-                      ? 'Enviando al Odontograma...'
-                      : `🦷 Enviar ${validatedFindingsForOdontogram.length} validado(s) al Odontograma`}
+                      ? 'Sincronizando con Odontograma 3D...'
+                      : `🦷 Enviar ${validatedFindingsForOdontogram.length} validado(s) al Odontograma 3D`}
                   </button>
                 </div>
               )}
@@ -1184,24 +1417,24 @@ export default function AttachmentViewerModal({
           )}
         </div>
 
-        {/* Footer info */}
-        <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        {/* Footer info PACS */}
+        <div className="px-5 py-2.5 bg-[#090F14] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
           <div>
             <span>Subido el: </span>
-            <span className="font-medium text-slate-700">
+            <span className="font-medium text-slate-200">
               {new Date(currentAttachment.fechaCreacion).toLocaleString('es-PE')}
             </span>
             {currentAttachment.subidoPorNombre && (
               <>
                 <span className="mx-1.5">por</span>
-                <span className="font-semibold text-slate-700">{currentAttachment.subidoPorNombre}</span>
+                <span className="font-semibold text-slate-200">{currentAttachment.subidoPorNombre}</span>
               </>
             )}
           </div>
-          <div className="font-mono text-[11px] text-slate-400 flex items-center gap-2">
+          <div className="font-mono text-[11px] text-slate-500 flex items-center gap-2">
             {hasMlAnalysis && (
-              <span className="text-cyan-700 font-sans font-semibold">
-                Análisis IA verificado ({originalOutput.length} hallazgos)
+              <span className="text-[#B8F2C2] font-sans font-semibold">
+                IA YOLOv8n ({originalOutput.length} detecciones)
               </span>
             )}
             <span>·</span>

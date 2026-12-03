@@ -10,6 +10,7 @@ import { permittedPatientTab } from '../../routes/moduleAccess'
 import { useCoroVoz } from '../../contexts/CoroVozContext'
 import useCoroVozSpeech from '../../hooks/useCoroVozSpeech'
 import { useCoroVozLiveCall } from '../../hooks/useCoroVozLiveCall'
+import { useLiveDictation } from '../../hooks/useLiveDictation'
 import { appointmentRequestPatient, mergeAppointmentReply } from '../../utils/coroVozAppointment'
 import { askCoroVoz, interpretDentalCommand, reviseDentalCommand, type CoroVozAnswer, type DentalProposal } from '../../services/coroVozService'
 import { dentalField, dentalFieldAction, describeDentalDraft, dentalDraftFragment, FIELD_LABELS, type DentalDialog, type DentalDraft, type DentalField } from '../../utils/coroVozDentalDialog'
@@ -61,6 +62,10 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
   const [agendaContext, setAgendaContext] = useState(memory.current.agendaContext)
   const requestRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
+  const scrollBottomRef = useRef<HTMLDivElement | null>(null)
+  const [isWide, setIsWide] = useState(false)
+  const [pushToTalk, setPushToTalk] = useState(true)
+  const [autoSendVoice, setAutoSendVoice] = useState(false)
   const proposalForm = dialog?.draft || pending?.finding || workingDraft
   const awaitingDentalReply = mode === 'odontograma' && Boolean(proposalForm || dentalFragment)
   const speech = useCoroVozSpeech(handleVoice, awaitingDentalReply, { activationSound: readAloud && activationSound })
@@ -472,6 +477,28 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
     }
   }
 
+  const liveDictation = useLiveDictation({
+    lang: 'es-PE',
+    onFinalTranscript: (spoken) => {
+      const clean = spoken.trim()
+      if (!clean) return
+      if (!autoSendVoice) {
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean))
+        return
+      }
+      if (mode === 'llamada') {
+        if (!liveCall.active) {
+          void liveCall.startCall().then(() => liveCall.sendTextInCall(clean))
+        } else {
+          void liveCall.sendTextInCall(clean)
+        }
+        return
+      }
+      setSelectedOption('')
+      void handleInput(clean)
+    },
+  })
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (mode === 'llamada') {
@@ -498,9 +525,9 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
   const state = resolveMascotState({
     expanded: expanded || liveCall.active,
     speaking: speech.speaking || isLiveSpeaking,
-    processing: speech.starting || speech.transcribing || busy || isLiveProcessing,
-    listening: speech.listening || isLiveListening,
-    error: Boolean(visibleSpeechError || responseError || (mode === 'llamada' && liveCall.error)),
+    processing: speech.starting || speech.transcribing || liveDictation.transcribing || busy || isLiveProcessing,
+    listening: speech.listening || isLiveListening || liveDictation.listening,
+    error: Boolean(visibleSpeechError || liveDictation.error || responseError || (mode === 'llamada' && liveCall.error)),
     awaitingAnswer,
     success: Boolean(successMessage),
   })
@@ -518,6 +545,9 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
     : { idle: 'Aquí para ayudarte', listening: 'Te escucho · puedes hablar', thinking: speech.phase === 'INTERRUPTING' ? 'Deteniendo la voz' : speech.starting ? 'Preparando micrófono' : speech.transcribing ? 'Transcribiendo' : 'Pensando', speaking: 'Hablando contigo', choosing: 'Elige o responde por voz', success: successMessage, error: 'Necesito tu atención', minimized: 'Abrir CoroVoz' }[state]
   const micLabel = speech.speaking ? 'Interrumpir y hablar' : speech.listening ? 'Detener escucha' : speech.starting ? status : 'Iniciar escucha'
   const reply = speech.speaking ? speech.spokenText : message || answer?.answer
+  useEffect(() => {
+    scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [conversation.length, reply, liveCall.lastAgentText, liveDictation.interimText, busy])
   const destination = coroVozDestination(role, answer, selectedPatient)
   const generalExamples = [
     '¿Cómo agendo una cita?',
@@ -530,16 +560,42 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
     role === 'ADMIN_CLINICA' ? '¿Dónde creo un odontólogo o configuro horarios?' : '¿Dónde veo los pacientes y la agenda?',
   ]
   function choose(label: string, action: () => void) { setSelectedOption(label); action() }
-  function minimize() { clearVisualFeedback(); cancelRequest(); speech.stop(); onClose?.() }
+  function minimize() { clearVisualFeedback(); cancelRequest(); speech.stop(); liveDictation.stop(); onClose?.() }
   // Closing stops classic dictation; an active guided call stays alive so the user can watch the full screen until hanging up.
-  useEffect(() => { if (!expanded) { clearVisualFeedback(); cancelRequest(); speech.stop() } }, [expanded, speech.stop])
+  useEffect(() => { if (!expanded) { clearVisualFeedback(); cancelRequest(); speech.stop(); liveDictation.stop() } }, [expanded, speech.stop, liveDictation.stop])
 
   return (
-    <aside aria-label="CoroVoz" className={`corovoz-dock ${expanded ? 'is-expanded' : 'is-minimized'}`} data-state={state} onKeyDown={event => { if (event.key === 'Escape') minimize() }}>
+    <aside aria-label="CoroVoz" className={`corovoz-dock ${expanded ? 'is-expanded' : 'is-minimized'} ${isWide ? 'is-wide' : ''}`} data-state={state} onKeyDown={event => { if (event.key === 'Escape') minimize() }}>
       {expanded && <section className="corovoz-bubble" aria-label="Conversación con CoroVoz">
         <header className="corovoz-heading">
           <span className="corovoz-brandmark"><CoroVozIcon name="chat" /></span>
           <div><h2>COROVOZ <span>IA</span></h2><p>{role === 'ODONTOLOGO' ? 'Asistencia clínica' : role === 'ADMIN_CLINICA' ? 'Gestión de la clínica' : 'Agenda y atención al paciente'}</p></div>
+          <button
+            type="button"
+            className="corovoz-icon"
+            title={readAloud ? 'Silenciar voz en General y Odontograma' : 'Activar lectura en voz alta'}
+            aria-label={readAloud ? 'Silenciar voz' : 'Activar lectura en voz alta'}
+            aria-pressed={readAloud}
+            onClick={() => {
+              const next = !readAloud
+              readAloudRef.current = next
+              setReadAloud(next)
+              if (!next) speech.interrupt()
+            }}
+            style={readAloud ? { background: '#edf8f5', color: '#0b3d3a' } : undefined}
+          >
+            <CoroVozIcon name={readAloud ? 'volume' : 'mute'} />
+          </button>
+          <button
+            type="button"
+            className="corovoz-icon"
+            title={isWide ? 'Ancho estándar' : 'Expandir ancho del chat'}
+            aria-label={isWide ? 'Ancho estándar' : 'Expandir ancho del chat'}
+            onClick={() => setIsWide((prev) => !prev)}
+            style={{ fontSize: '13px', fontWeight: 700 }}
+          >
+            {isWide ? '⇤' : '⤢'}
+          </button>
           <button type="button" className="corovoz-icon" title="Minimizar panel" aria-label="Minimizar CoroVoz" onClick={minimize}><CoroVozIcon name="minimize" /></button>
         </header>
         <nav className="corovoz-modes" aria-label="Modo del asistente">
@@ -637,8 +693,33 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
               {target ? <button className="corovoz-link" onClick={() => void saveDraft()} disabled={!target.editable || busy || Boolean(proposalForm)}>Guardar borrador</button> : <button className="corovoz-link" onClick={() => navigate('/app/pacientes')}>Ir a Pacientes</button>}
               <p>{target?.editable ? speech.sendMode === 'pause' ? 'Confirmar aplica y guarda el hallazgo en el borrador.' : 'Confirma el hallazgo y guarda el borrador para conservarlo.' : target ? 'Versión en consulta, cargando o guardándose. Espera o abre una versión editable.' : 'Abre la ficha del paciente y su odontograma.'}</p>
             </div>}
-            {lastPrompt && <div className="corovoz-user-message"><span>TÚ</span><p>{lastPrompt}</p></div>}
-            {reply && <div className="corovoz-response" role="status" aria-live="polite" aria-atomic="true"><p>{reply}</p></div>}
+            {mode === 'general' && conversation.length > 1 ? (
+              <div className="corovoz-chat-thread">
+                {conversation.map((turn, index) => (
+                  <div key={`${index}-${turn.question.slice(0, 12)}`} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div className="corovoz-user-message"><span>TÚ</span><p>{turn.question}</p></div>
+                    <div className="corovoz-response" role={index === conversation.length - 1 ? 'status' : undefined}><p>{turn.answer}</p></div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                {lastPrompt && <div className="corovoz-user-message"><span>TÚ</span><p>{lastPrompt}</p></div>}
+                {reply && <div className="corovoz-response" role="status" aria-live="polite" aria-atomic="true"><p>{reply}</p></div>}
+              </>
+            )}
+            {(liveDictation.listening || liveDictation.transcribing || liveDictation.interimText) && (
+              <div className="corovoz-live-transcript" role="status" aria-live="polite">
+                <span className="corovoz-live-dot" />
+                <div>
+                  <strong style={{ display: 'block', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    {liveDictation.transcribing ? 'Transcribiendo' : 'Escuchando en vivo'}
+                  </strong>
+                  <span>{liveDictation.interimText || 'Habla cerca del micrófono…'}</span>
+                </div>
+              </div>
+            )}
+            {liveDictation.error && <p role="alert" className="corovoz-error">{liveDictation.error}</p>}
             {busy && <div role="status" className="corovoz-processing"><span className="corovoz-dots"><i /><i /><i /></span>Preparando tu respuesta</div>}
             {visibleSpeechError && <p role="alert" className="corovoz-error">{visibleSpeechError}</p>}
             {speech.notice && <p role="status" className="corovoz-hint">{speech.notice}</p>}
@@ -674,15 +755,94 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
               <div className="corovoz-proposal-actions"><button className="corovoz-primary" onClick={confirmProposal} disabled={!pending || !target?.editable || !!dialog || busy}><CoroVozIcon name="check" />Correcto: agregar</button><button className="corovoz-link" disabled={busy} onClick={() => void handleInput('corovoz edita')}>Editar</button><button className="corovoz-link is-danger" disabled={busy} onClick={() => void handleInput('corovoz elimina')}>Eliminar propuesta</button></div>
             </div>}
             {mode === 'odontograma' && (proposalForm || dentalFragment) && <button className="corovoz-link" onClick={repeatDictation} disabled={busy}>Repetir propuesta</button>}
-            {!lastPrompt && !pending && <div className="corovoz-examples"><span className="corovoz-eyebrow">PRUEBA CON UNA IDEA</span>{(mode === 'general' ? generalExamples : ['Corona en pieza catorce', 'Caries en diente treinta y seis cara oclusal']).map(example => <button key={example} onClick={() => setInput(example)}>{example}<span aria-hidden="true">↗</span></button>)}</div>}
+            {!lastPrompt && !pending && (
+              <div className="corovoz-examples">
+                <span className="corovoz-eyebrow">ACCIONES RÁPIDAS</span>
+                <div className="corovoz-quick-chips">
+                  {(mode === 'general' ? generalExamples : ['Corona en pieza catorce', 'Caries en diente treinta y seis cara oclusal']).map(example => (
+                    <button key={example} type="button" onClick={() => { setInput(example) }}>{example}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div ref={scrollBottomRef} />
           </>}
         </div>
         {mode && <div className="corovoz-composer-area">
           <form onSubmit={submit} className="corovoz-composer">
             <label htmlFor="corovoz-text" className="sr-only">{mode === 'llamada' ? 'Mensaje en llamada' : mode === 'general' ? 'Tu pregunta' : 'Hallazgo o comando'}</label>
-            <textarea id="corovoz-text" value={input} onChange={e => setInput(e.target.value)} maxLength={600} rows={2} placeholder={mode === 'llamada' ? 'También puedes escribirle a CoroVoz durante la llamada…' : mode === 'general' ? 'Escribe tu pregunta…' : 'Dicta o escribe un hallazgo…'} />
-            <button type="submit" className="corovoz-icon corovoz-send" title="Enviar mensaje" aria-label="Enviar" disabled={busy || !input.trim()}><CoroVozIcon name="send" /></button>
+            <textarea
+              id="corovoz-text"
+              value={liveDictation.listening && liveDictation.interimText ? (input.trim() ? `${input.trim()} ${liveDictation.interimText}` : liveDictation.interimText) : input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  if (!busy && input.trim()) {
+                    submit(e as unknown as FormEvent)
+                  }
+                }
+              }}
+              maxLength={600}
+              rows={2}
+              placeholder={
+                liveDictation.listening
+                  ? 'Transcribiendo tu voz en vivo…'
+                  : mode === 'llamada'
+                  ? 'Escribe o mantén el mic para hablar…'
+                  : mode === 'general'
+                  ? 'Escribe o mantén el mic para hablar…'
+                  : 'Dicta o escribe un hallazgo…'
+              }
+            />
+            {liveDictation.supported && (
+              <button
+                type="button"
+                className={`corovoz-icon corovoz-mic-inline ${liveDictation.listening ? 'is-active' : ''}`}
+                title={
+                  pushToTalk
+                    ? 'Mantén presionado para dictar en vivo (anti-ruido)'
+                    : liveDictation.listening
+                    ? 'Detener dictado en vivo'
+                    : 'Hablar para transcribir en vivo'
+                }
+                aria-label={liveDictation.listening ? 'Detener dictado en vivo' : 'Dictar en vivo'}
+                aria-pressed={liveDictation.listening}
+                onPointerDown={pushToTalk ? (e) => {
+                  e.preventDefault()
+                  clearVisualFeedback()
+                  liveDictation.start(true)
+                } : undefined}
+                onPointerUp={pushToTalk ? () => {
+                  if (liveDictation.listening) liveDictation.stop()
+                } : undefined}
+                onPointerCancel={pushToTalk ? () => {
+                  if (liveDictation.listening) liveDictation.stop()
+                } : undefined}
+                onClick={!pushToTalk ? () => {
+                  clearVisualFeedback()
+                  if (liveDictation.listening) liveDictation.stop()
+                  else liveDictation.start(false)
+                } : undefined}
+                disabled={busy || liveDictation.transcribing}
+              >
+                <CoroVozIcon name={liveDictation.listening ? 'stop' : 'mic'} />
+              </button>
+            )}
+            <button type="submit" className="corovoz-icon corovoz-send" title="Enviar mensaje" aria-label="Enviar" disabled={busy || liveDictation.transcribing || !input.trim()}><CoroVozIcon name="send" /></button>
           </form>
+          {liveDictation.supported && (
+            <div className="corovoz-ptt-bar">
+              <label title="Solo escucha mientras mantienes presionado el botón del micrófono para evitar ruido o voces alrededor">
+                <input type="checkbox" checked={pushToTalk} onChange={e => setPushToTalk(e.target.checked)} />
+                Mantener para hablar (anti-ruido)
+              </label>
+              <label title="Envía automáticamente el texto transcrito al soltar el micrófono">
+                <input type="checkbox" checked={autoSendVoice} onChange={e => setAutoSendVoice(e.target.checked)} />
+                Enviar al soltar
+              </label>
+            </div>
+          )}
           {mode !== 'llamada' && <details className="corovoz-settings">
             <summary><CoroVozIcon name="settings" /><span>{speech.sendMode === 'manual' ? 'Envío manual' : 'Automático · 3,5 s'}</span><span className="corovoz-settings-label">Ajustes</span></summary>
             <div className="corovoz-settings-body">

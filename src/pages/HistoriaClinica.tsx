@@ -9,6 +9,7 @@ import {
   X,
   CheckCircle2,
   Clock,
+  MessageSquare,
 } from "lucide-react"
 
 import {
@@ -1899,7 +1900,8 @@ export default function HistoriaClinica({
                       className="px-3.5 py-1.5 border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
                       title="Enviar recomendaciones post-tratamiento por WhatsApp con 1-clic"
                     >
-                      <span>💬 Cuidados Post-Op</span>
+                      <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Cuidados Post-Op</span>
                     </a>
                   </>
                 )}

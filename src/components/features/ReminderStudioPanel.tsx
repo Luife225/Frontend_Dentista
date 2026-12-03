@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { MessageSquare, Smartphone, Mail, Building2 } from 'lucide-react'
 import {
   REMINDER_VARIABLES,
   getSavedTemplates,
@@ -451,8 +452,9 @@ export default function ReminderStudioPanel() {
             {/* Cuerpo principal WhatsApp / Email */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  💬 Cuerpo del mensaje personalizado (WhatsApp y Correo)
+                <label className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
+                  <MessageSquare className="w-3.5 h-3.5 text-[#0B3D3A]" strokeWidth={1.75} />
+                  <span>Cuerpo del mensaje personalizado (WhatsApp y Correo)</span>
                 </label>
                 <span className="text-[11px] text-slate-400">
                   Usa *asteriscos* para texto en negrita
@@ -516,7 +518,8 @@ export default function ReminderStudioPanel() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-all cursor-pointer"
               >
-                <span>📲 Probar este mensaje en WhatsApp</span>
+                <Smartphone className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Probar este mensaje en WhatsApp</span>
               </a>
             </div>
           </div>
@@ -558,7 +561,10 @@ export default function ReminderStudioPanel() {
                         : 'text-slate-500'
                     }`}
                   >
-                    💬 WhatsApp
+                    <span className="inline-flex items-center gap-1">
+                      <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>WhatsApp</span>
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -569,7 +575,10 @@ export default function ReminderStudioPanel() {
                         : 'text-slate-500'
                     }`}
                   >
-                    ✉️ Correo HTML
+                    <span className="inline-flex items-center gap-1">
+                      <Mail className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Correo HTML</span>
+                    </span>
                   </button>
                 </div>
               </div>
@@ -580,8 +589,8 @@ export default function ReminderStudioPanel() {
                 {/* Barra superior estilo WhatsApp */}
                 <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-emerald-400/30 border border-white/30 flex items-center justify-center font-bold text-xs">
-                      🦷
+                    <div className="w-9 h-9 rounded-full bg-emerald-400/30 border border-white/30 flex items-center justify-center text-white">
+                      <Building2 className="w-4 h-4" strokeWidth={1.75} />
                     </div>
                     <div>
                       <p className="text-xs font-bold leading-tight">{settings.nombreNegocio}</p>

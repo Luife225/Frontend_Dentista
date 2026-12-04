@@ -3,6 +3,7 @@ import ReminderStudioPanel from "../components/features/ReminderStudioPanel"
 import AutomationPilotPanel from "../components/features/AutomationPilotPanel"
 
 import { useState, useEffect } from "react"
+import { Bot, MessageSquare, Users, Building2, Clock, Plug } from "lucide-react"
 
 import {
   fetchClinicUsers,
@@ -2047,38 +2048,37 @@ type ConsultTab = "piloto" | "usuarios" | "clinica" | "horarios" | "recordatorio
 export default function Consultorio() {
   const [tab, setTab] = useState<ConsultTab>("piloto")
 
-  const tabs: { id: ConsultTab ;label: string }[] = [
-    { id: "piloto", label: "🤖 Piloto Automático 24/7" },
-
-    { id: "recordatorios", label: "💬 Mensajes y Plantillas" },
-
-    { id: "usuarios", label: "Usuarios y roles" },
-
-    { id: "clinica", label: "Datos del consultorio" },
-
-    { id: "horarios", label: "Horarios de atención" },
-
-    { id: "integraciones", label: "Integraciones" },
+  const tabs: { id: ConsultTab; label: string; Icon: typeof Bot }[] = [
+    { id: "piloto", label: "Piloto Automático 24/7", Icon: Bot },
+    { id: "recordatorios", label: "Mensajes y Plantillas", Icon: MessageSquare },
+    { id: "usuarios", label: "Usuarios y roles", Icon: Users },
+    { id: "clinica", label: "Datos del consultorio", Icon: Building2 },
+    { id: "horarios", label: "Horarios de atención", Icon: Clock },
+    { id: "integraciones", label: "Integraciones", Icon: Plug },
   ]
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Sub-nav */}
-      <div className="bg-white border-b border-slate-100 px-5 flex gap-1 shrink-0 overflow-x-auto [&>*]:shrink-0">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            data-corovoz={`consultorio-tab-${t.id}`}
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-              tab === t.id
-                ? "border-cyan-500 text-cyan-700"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+    <div className="flex h-full flex-col bg-[#F8FAFC]">
+      {/* Sub-nav Editorial con iconos lucide-react */}
+      <div className="bg-white border-b border-slate-200/80 px-5 py-2.5 flex items-center gap-1.5 shrink-0 overflow-x-auto [&>*]:shrink-0">
+        {tabs.map(({ id, label, Icon }) => {
+          const isActive = tab === id
+          return (
+            <button
+              key={id}
+              data-corovoz={`consultorio-tab-${id}`}
+              onClick={() => setTab(id)}
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? "bg-[#B8F2C2] text-[#0D3B2E]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{label}</span>
+            </button>
+          )
+        })}
       </div>
 
       {/* Content */}

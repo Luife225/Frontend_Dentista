@@ -80,6 +80,94 @@ function normalizeText(value: string): string {
     .trim()
 }
 
+const SPANISH_MONTHS: Record<string, number> = {
+  enero: 1,
+  febrero: 2,
+  marzo: 3,
+  abril: 4,
+  mayo: 5,
+  junio: 6,
+  julio: 7,
+  agosto: 8,
+  septiembre: 9,
+  setiembre: 9,
+  octubre: 10,
+  noviembre: 11,
+  diciembre: 12,
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + days))
+  return dt.toISOString().slice(0, 10)
+}
+
+function parseAppointmentUtterance(rawText: string, todayLima?: string) {
+  const norm = normalizeText(rawText)
+  const baseToday = todayLima || new Date().toISOString().slice(0, 10)
+
+  let date: string | undefined
+  if (/\bpasado manana\b/.test(norm)) {
+    date = addDaysIso(baseToday, 2)
+  } else if (/\bmanana\b/.test(norm)) {
+    date = addDaysIso(baseToday, 1)
+  } else if (/\bhoy\b/.test(norm)) {
+    date = baseToday
+  } else {
+    const isoMatch = norm.match(/\b(202\d-\d{2}-\d{2})\b/)
+    if (isoMatch) {
+      date = isoMatch[1]
+    } else {
+      const dmMatch = norm.match(/\b(\d{1,2})\s+de\s+([a-z]+)(?:\s+de\s+(\d{4}))?\b/)
+      if (dmMatch && SPANISH_MONTHS[dmMatch[2]]) {
+        const day = Number(dmMatch[1])
+        const month = SPANISH_MONTHS[dmMatch[2]]
+        const year = dmMatch[3] ? Number(dmMatch[3]) : Number(baseToday.slice(0, 4))
+        date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      }
+    }
+  }
+
+  let time: string | undefined
+  const timeMatch =
+    norm.match(/\b(?:a\s+las?\s+|hora\s+)(\d{1,2})(?::(\d{2}))?(?:\s*(am|pm|de la manana|de la tarde|de la noche))?\b/) ||
+    norm.match(/\b(\d{1,2}):(\d{2})\b/)
+  if (timeMatch) {
+    let hour = Number(timeMatch[1])
+    const min = timeMatch[2] ? Number(timeMatch[2]) : 0
+    const meridiem = timeMatch[3] || ''
+    if ((meridiem.includes('tarde') || meridiem.includes('noche') || meridiem === 'pm') && hour < 12) {
+      hour += 12
+    } else if (meridiem === 'am' && hour === 12) {
+      hour = 0
+    }
+    if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
+      time = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`
+    }
+  }
+
+  let modality: 'PRESENCIAL' | 'VIRTUAL' | undefined
+  if (/\b(virtual|meet|teleconsulta|videollamada|online)\b/.test(norm)) modality = 'VIRTUAL'
+  else if (/\b(presencial|clinica|sillon)\b/.test(norm)) modality = 'PRESENCIAL'
+
+  let reason: string | undefined
+  const reasonMatch = rawText.match(/\b(?:por|motivo(?:\s+de)?)\s+([a-záéíóúñ0-9 ,.-]{3,60})$/i)
+  if (reasonMatch) reason = reasonMatch[1].trim()
+
+  let patientQuery = norm
+    .replace(/\b(agendar|agendale|crear|nueva|programar|reservar|la|una|cita|citas|sera|es|para|el|paciente|y|con|por|motivo|virtual|presencial|meet|pasado manana|manana|hoy)\b/g, ' ')
+    .replace(/\b\d{1,2}\s+de\s+[a-z]+(?:\s+de\s+\d{4})?\b/g, ' ')
+    .replace(/\b(?:a\s+las?\s+|hora\s+)?\d{1,2}(?::\d{2})?(?:\s*(?:am|pm|de la manana|de la tarde|de la noche))?\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  if (reason) {
+    patientQuery = patientQuery.replace(normalizeText(reason), '').trim()
+  }
+
+  return { date, time, modality, reason, patientQuery }
+}
+
 function pickConsistentFemaleSpanishVoice(): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
   const voices = window.speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('es'))
@@ -453,6 +541,84 @@ export function useCoroVozLiveCall() {
         setCallStatus('thinking')
         if (rawText.trim()) {
           setLastUserText(rawText.trim())
+        }
+
+        const preNorm = normalizeText(rawText)
+        const isAppointmentModalOpen = snapshot.controls.some((c) => c.targetId === 'appt-field-patient')
+        const looksLikeAppointmentPhrase =
+          /\b(agendar|agendale|crear cita|nueva cita|programar cita|reservar cita|la cita sera|cita para|para el paciente)\b/.test(preNorm) ||
+          (isAppointmentModalOpen && /\b(para|manana|hoy|pasado manana|\d{1,2}\s+de\s+[a-z]+|\d{1,2}:\d{2}|a las \d|limpieza|dolor|consulta|virtual|presencial)\b/.test(preNorm))
+
+        if (rawText.trim() && (st.apptActive || looksLikeAppointmentPhrase) && !/\b(cancelar|cerrar|salir)\b/.test(preNorm)) {
+          st.apptActive = true
+          const parsed = parseAppointmentUtterance(rawText, session?.todayLima)
+          const hasAnySlotData = Boolean(parsed.patientQuery || parsed.date || parsed.time || parsed.modality || parsed.reason)
+          if (hasAnySlotData) {
+            isReasoningRef.current = false
+            setLastUserText(rawText.trim())
+            st.history = [...st.history, { role: 'Usuario', text: rawText.trim() }].slice(-8)
+
+            const lookup = await lookupLiveAppointmentOptions({
+              patientQuery: parsed.patientQuery || undefined,
+              date: parsed.date || draftShadowRef.current?.date || session?.todayLima,
+            })
+
+            const patch: Record<string, any> = {}
+            let chosenPatientName: string | null = null
+            if (parsed.patientQuery && lookup.patients.length === 1) {
+              patch.patientId = lookup.patients[0].id
+              chosenPatientName = lookup.patients[0].name
+            }
+            if (parsed.date) patch.date = parsed.date
+            else if (lookup.resolvedDate && !draftShadowRef.current?.date) patch.date = lookup.resolvedDate
+            if (parsed.time) patch.time = parsed.time
+            if (parsed.modality) patch.modality = parsed.modality
+            if (parsed.reason) patch.reason = parsed.reason
+            if (lookup.doctors.length === 1 && !draftShadowRef.current?.dentistId) {
+              patch.dentistId = lookup.doctors[0].id
+            }
+
+            if (Object.keys(patch).length > 0) {
+              if (isAppointmentModalOpen) {
+                if (patch.patientId) fillDomControlValue('appt-field-patient', String(patch.patientId))
+                if (patch.dentistId) fillDomControlValue('appt-field-doctor', String(patch.dentistId))
+                if (patch.date) fillDomControlValue('appt-field-date', String(patch.date))
+                if (patch.time) fillDomControlValue('appt-field-time', String(patch.time))
+                if (patch.reason) fillDomControlValue('appt-field-reason', String(patch.reason))
+              } else {
+                await executeTool('update_appointment_draft', patch)
+              }
+
+              const partsMsg: string[] = []
+              if (chosenPatientName) partsMsg.push(`paciente ${chosenPatientName}`)
+              if (patch.date) partsMsg.push(`fecha ${patch.date}`)
+              if (patch.time) partsMsg.push(`hora ${patch.time}`)
+              if (patch.reason) partsMsg.push(`motivo "${patch.reason}"`)
+
+              const slots = (lookup.availableSlots || []).slice(0, 4).map((s) => s.time).join(', ')
+              const nextQuestion = !patch.time && !draftShadowRef.current?.time
+                ? slots
+                  ? ` ¿Qué hora prefieres? Tengo libre: ${slots}.`
+                  : ' ¿A qué hora deseas programarla?'
+                : !patch.reason && !draftShadowRef.current?.reason
+                ? ' ¿Cuál es el motivo de la consulta?'
+                : ' Revisa los datos y pulsa Agendar Cita para confirmar.'
+
+              await speakResponse(
+                `¡Listo! Seleccioné ${partsMsg.join(', ')}.${nextQuestion}`,
+                mySeq,
+              )
+              return
+            }
+
+            if (parsed.patientQuery && lookup.patients.length > 1) {
+              await speakResponse(
+                `Encontré ${lookup.patients.length} pacientes parecidos (${lookup.patients.slice(0, 3).map((p) => p.name).join(', ')}). ¿Cuál eliges?`,
+                mySeq,
+              )
+              return
+            }
+          }
         }
 
         // 1. Primary Brain: Gemini 3.5 Flash-Lite multimodal + Domain Guardrail + 4-Model Aoede TTS Pool

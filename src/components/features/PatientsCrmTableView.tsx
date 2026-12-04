@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Zap, Plus } from 'lucide-react'
 import {
   fetchCrmDirectory,
   triggerAutomatedSweep,
@@ -348,15 +349,17 @@ export default function PatientsCrmTableView({
               disabled={sweeping}
               className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
             >
-              ⚡ {sweeping ? 'Ejecutando...' : 'Barrido Auto'}
+              <Zap className="w-3.5 h-3.5 inline mr-1" strokeWidth={1.75} />
+              {sweeping ? 'Ejecutando...' : 'Barrido Auto'}
             </button>
             {onOpenNewPatientModal && (
               <button
                 type="button"
                 onClick={onOpenNewPatientModal}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                + Agregar paciente
+                <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>Agregar paciente</span>
               </button>
             )}
           </div>
@@ -404,21 +407,29 @@ export default function PatientsCrmTableView({
                   const avatarTone = AVATAR_STYLES[idx % AVATAR_STYLES.length]
 
                   const primarySubtitle = p.esCumpleanosHoy
-                    ? '🎂 ¡Cumpleaños hoy!'
+                    ? 'Cumpleaños hoy'
                     : p.nivelFidelidad === 'VIP'
-                      ? '⭐ Paciente VIP frecuente'
+                      ? 'Paciente VIP frecuente'
                       : p.nivelFidelidad === 'FIEL'
                         ? 'Paciente frecuente'
                         : p.requiereRecallPreventivo
-                          ? '🦷 Sugerir control preventivo'
+                          ? 'Sugerir control preventivo'
                           : p.numeroDocumento
                             ? `DNI ${p.numeroDocumento}`
                             : 'Paciente activo'
 
+                  // Completitud de ficha para Piloto 24/7 (DNI + Teléfono + Correo)
+                  const filledFields = [
+                    Boolean(p.numeroDocumento?.trim()),
+                    Boolean(p.telefono?.trim()),
+                    Boolean(p.correo?.trim()),
+                  ].filter(Boolean).length
+                  const completenessPct = Math.round((filledFields / 3) * 100)
+
                   return (
                     <tr
                       key={p.pacienteId}
-                      className="hover:bg-indigo-50/30 transition-colors group"
+                      className="hover:bg-emerald-50/30 transition-colors group"
                     >
                       {/* PACIENTE */}
                       <td className="py-3.5 pl-6 pr-4">
@@ -432,11 +443,31 @@ export default function PatientsCrmTableView({
                           >
                             {initials || 'PC'}
                           </div>
-                          <div>
-                            <p className="font-bold text-slate-900 group-hover/name:text-indigo-600 transition-colors">
+                          <div className="min-w-[160px]">
+                            <p className="font-semibold text-slate-900 group-hover/name:text-[#0B3D3A] transition-colors">
                               {p.nombreCompleto}
                             </p>
-                            <p className="text-[11px] text-slate-400">{primarySubtitle}</p>
+                            <p className="text-[11px] text-slate-500">{primarySubtitle}</p>
+                            <div
+                              className="flex items-center gap-1.5 mt-1"
+                              title={
+                                completenessPct === 100
+                                  ? 'Ficha completa para Piloto 24/7 (DNI, WhatsApp y Correo)'
+                                  : 'Faltan datos de contacto para recordatorios automáticos'
+                              }
+                            >
+                              <div className="w-16 h-1 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    completenessPct === 100 ? 'bg-emerald-600' : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${completenessPct}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-mono tabular-nums text-slate-500">
+                                Ficha {completenessPct}%
+                              </span>
+                            </div>
                           </div>
                         </button>
                       </td>

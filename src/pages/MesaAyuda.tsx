@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react"
+import { Plus, ClipboardList, X } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
 import { API_BASE_URL } from "../services/apiClient"
@@ -1206,22 +1207,20 @@ export default function MesaAyuda() {
           </div>
           <button
             onClick={() => setActiveTab("nueva")}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-all active:scale-95 cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 px-4 bg-[#111827] hover:bg-slate-800 text-white rounded-full text-xs font-semibold transition-colors cursor-pointer"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            {isPaciente ? "Solicitar Ayuda" : isOdontologo ? "Reportar Falla" : "Nueva Incidencia"}
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>{isPaciente ? "Solicitar Ayuda" : isOdontologo ? "Reportar Falla" : "Nueva Incidencia"}</span>
           </button>
         </div>
       </div>
 
       {/* ── Banner de Notificación Tostada ───────────────────────────────── */}
       {notificationMsg && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-900 text-sm font-medium flex items-center justify-between shadow-sm animate-fade-in">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-[#0D3B2E] text-xs font-semibold flex items-center justify-between animate-fade-in">
           <span>{notificationMsg}</span>
-          <button onClick={() => setNotificationMsg(null)} className="text-emerald-700 hover:text-emerald-900 font-bold ml-4 cursor-pointer">
-            ✕
+          <button onClick={() => setNotificationMsg(null)} className="p-1 text-emerald-700 hover:text-emerald-900 ml-4 cursor-pointer">
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
       )}
@@ -1229,14 +1228,14 @@ export default function MesaAyuda() {
       {/* ── Métricas y KPIs de Servicio Adaptadas por Rol ────────────────── */}
       {isPaciente ? (
         /* KPIs para Paciente: Simple, comprensible y sin métricas internas */
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xl">
-              📋
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B3D3A] flex items-center justify-center shrink-0">
+              <ClipboardList className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Mis Solicitudes</p>
-              <p className="text-xl font-bold text-slate-900">{pacienteStats.total}</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Mis Solicitudes</p>
+              <p className="text-xl font-bold text-slate-900 tabular-nums">{pacienteStats.total}</p>
             </div>
           </div>
 

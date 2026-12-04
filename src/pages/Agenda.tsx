@@ -8,6 +8,7 @@ import useAppointmentSlots from "../hooks/useAppointmentSlots"
 import { startAppointmentAttention } from "../services/clinicalEncounterService"
 
 import { useState, useEffect, useMemo, useRef } from "react"
+import { Calendar, CheckCircle2, Activity, Video, Plus } from "lucide-react"
 
 import { useNavigate, useLocation } from "react-router-dom"
 import { readCoroVozAppointment } from "../utils/coroVozAppointment"
@@ -1418,30 +1419,59 @@ export default function Agenda() {
     [HOUR_START, TOTAL_H],
   )
 
+  // Línea en vivo de hora actual (Lima) actualizada cada minuto
+  const [nowTick, setNowTick] = useState<number>(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const nowLima = useMemo(() => {
+    const iso = new Date(nowTick).toISOString()
+    const { hour, minute } = getLimaHourMinute(iso)
+    const withinRange = hour >= HOUR_START && hour < HOUR_END
+    const topPct = ((hour - HOUR_START + minute / 60) / TOTAL_H) * 100
+    const label = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+    return { withinRange, topPct, label }
+  }, [nowTick])
+
+  const agendaPulse = useMemo(() => {
+    const active = filteredCitas.filter((c) => c.estado !== "CANCELADA")
+    return {
+      total: active.length,
+      confirmed: active.filter((c) => c.estado === "CONFIRMADA").length,
+      inAttention: active.filter((c) => c.estado === "EN_ATENCION").length,
+      virtual: active.filter((c) => c.modalidad === "VIRTUAL").length,
+    }
+  }, [filteredCitas])
+
   return (
-    <div className="flex h-full bg-white relative overflow-hidden fade-in">
+    <div className="flex h-full bg-[#F8FBFA] relative overflow-hidden fade-in">
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="absolute top-4 right-6 z-50 px-4 py-2 bg-slate-900 text-white rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 border border-slate-700 animate-in fade-in duration-150">
-          <span className="w-2 h-2 rounded-full bg-teal-400" />
+        <div className="absolute top-4 right-6 z-50 px-4 py-2.5 bg-[#0F172A] text-white rounded-full shadow-xl text-xs font-semibold flex items-center gap-2 border border-white/10 animate-in fade-in duration-150">
+          <span className="w-2 h-2 rounded-full bg-[#B8F2C2]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* ── TOOLBAR (Matching Image 1 EXACTLY) ────────────────────────────── */}
-        <div className="flex items-center gap-3 px-5 py-3 border-b border-slate-100 shrink-0 overflow-x-auto [&>*]:shrink-0">
+        {/* ── TOOLBAR EDITORIAL CORONYX ────────────────────────────── */}
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-emerald-950/[0.07] bg-[radial-gradient(ellipse_at_top_right,#DCF6EA_0%,#F4FAF7_48%,#FFFFFF_100%)] shrink-0 overflow-x-auto [&>*]:shrink-0">
           {/* View Toggle */}
-          <div data-corovoz="agenda-view-toggle" className="flex bg-slate-100 rounded-lg p-0.5">
+          <div
+            data-corovoz="agenda-view-toggle"
+            className="flex bg-white/90 border border-emerald-950/[0.08] rounded-full p-1 shadow-2xs"
+          >
             {(["week", "day"] as const).map((v) => (
               <button
                 key={v}
                 onClick={() => setView(v)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
                   view === v
-                    ? "bg-white text-slate-800 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-[#B8F2C2] text-[#0D3B2E] shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 {v === "week" ? "Semana" : "Día"}
@@ -1606,11 +1636,40 @@ export default function Agenda() {
 
               setShowModal(true)
             }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-xl transition-all shadow-xs hover:opacity-90 active:scale-98 cursor-pointer"
-            style={{ backgroundColor: "#1E8C82" }}
+            className="h-9 flex items-center gap-1.5 px-4 text-xs font-semibold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
           >
-            <Icon d="M12 4v16m8-8H4" className="w-3.5 h-3.5" />+ Nueva cita
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Nueva cita</span>
           </button>
+        </div>
+
+        {/* Franja de Pulso Operativo */}
+        <div className="px-5 py-2 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="h-7 px-2.5 rounded-full bg-slate-100 text-slate-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <Calendar className="w-3.5 h-3.5 text-[#0B3D3A]" strokeWidth={1.75} />
+              <span>{agendaPulse.total} cita(s) visibles</span>
+            </span>
+            <span className="h-7 px-2.5 rounded-full bg-emerald-50 text-[#0D3B2E] font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" strokeWidth={1.75} />
+              <span>{agendaPulse.confirmed} confirmada(s)</span>
+            </span>
+            {agendaPulse.inAttention > 0 && (
+              <span className="h-7 px-2.5 rounded-full bg-cyan-50 text-cyan-900 font-semibold border border-cyan-200 inline-flex items-center gap-1.5 tabular-nums">
+                <Activity className="w-3.5 h-3.5 text-cyan-700" strokeWidth={1.75} />
+                <span>{agendaPulse.inAttention} en sillón</span>
+              </span>
+            )}
+            {agendaPulse.virtual > 0 && (
+              <span className="h-7 px-2.5 rounded-full bg-sky-50 text-sky-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                <Video className="w-3.5 h-3.5 text-sky-600" strokeWidth={1.75} />
+                <span>{agendaPulse.virtual} teleconsulta(s)</span>
+              </span>
+            )}
+          </div>
+          <span className="text-xs font-mono text-slate-500 tabular-nums">
+            Hora Lima: <strong className="text-slate-800">{nowLima.label}</strong>
+          </span>
         </div>
 
         {/* ── CALENDARIO PRINCIPAL ──────────────────────────────────────────── */}
@@ -1738,7 +1797,21 @@ export default function Agenda() {
                         )
                       })}
 
-                      {/* Render Appointment Cards directly on grid (Image 1 Style) */}
+                      {/* Línea en vivo de hora actual en la columna de Hoy */}
+                      {d.isToday && nowLima.withinRange && (
+                        <div
+                          className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+                          style={{ top: `${nowLima.topPct}%` }}
+                        >
+                          <span className="w-2.5 h-2.5 -ml-1.5 rounded-full bg-rose-500 ring-4 ring-rose-500/20 shrink-0" />
+                          <div className="flex-1 h-[2px] bg-rose-500/80" />
+                          <span className="text-[9px] font-mono font-bold bg-rose-500 text-white px-1.5 py-0.2 rounded-full mr-1 shadow-xs">
+                            {nowLima.label}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Render Appointment Cards directly on grid (Editorial Style) */}
                       {dayCitas.map((c) => {
                         const { hour: startH, minute: startM } =
                           getLimaHourMinute(c.inicioEn)
@@ -1756,6 +1829,15 @@ export default function Agenda() {
                         const heightPx = (duration / 60) * CELL_H
 
                         const color = getProcedureColor(c.motivo)
+                        const isSelectedCard = selCita?.id === c.id
+                        const statusDotColor =
+                          c.estado === "CONFIRMADA"
+                            ? "#10b981"
+                            : c.estado === "EN_ATENCION"
+                              ? "#06b6d4"
+                              : c.estado === "FINALIZADA"
+                                ? "#64748b"
+                                : "#f59e0b"
 
                         return (
                           <button
@@ -1766,19 +1848,28 @@ export default function Agenda() {
 
                               setSelCita(c)
                             }}
-                            className="absolute left-1 right-1 rounded-lg overflow-hidden text-left shadow-2xs hover:shadow-md transition-all group z-10 cursor-pointer"
+                            className={`absolute left-1 right-1 rounded-xl overflow-hidden text-left transition-all group z-10 cursor-pointer border ${
+                              isSelectedCard
+                                ? "ring-2 ring-[#0B3D3A] shadow-md scale-[1.01]"
+                                : "border-black/[0.04] shadow-2xs hover:shadow-md"
+                            }`}
                             style={{
                               top: `${topPct}%`,
 
-                              height: Math.max(heightPx - 4, 24),
+                              height: Math.max(heightPx - 4, 28),
 
-                              backgroundColor: color + "20",
+                              backgroundColor: color + "18",
 
-                              borderLeft: `3px solid ${color}`,
+                              borderLeft: `3.5px solid ${color}`,
                             }}
                           >
-                            <div className="px-1.5 py-1 min-w-0">
+                            <div className="px-2 py-1 min-w-0">
                               <div className="flex items-center gap-1">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: statusDotColor }}
+                                  title={c.estado}
+                                />
                                 <p
                                   className="text-[10px] font-bold leading-tight truncate flex-1"
                                   style={{ color }}
@@ -1786,14 +1877,20 @@ export default function Agenda() {
                                   {c.motivo || "Consulta general"}
                                 </p>
                                 {c.modalidad === "VIRTUAL" && (
-                                  <span className="text-[8px] font-bold bg-sky-100 text-sky-700 px-1 py-0.2 rounded shrink-0">
-                                    📹 Meet
+                                  <span className="text-[9px] font-semibold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
+                                    <Video className="w-2.5 h-2.5" strokeWidth={2} />
+                                    <span>Meet</span>
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[9px] text-slate-600 truncate mt-0.5">
-                                {c.pacienteNombreCompleto}
-                              </p>
+                              <div className="flex items-center justify-between gap-1 mt-0.5">
+                                <p className="text-[9px] font-medium text-slate-700 truncate">
+                                  {c.pacienteNombreCompleto}
+                                </p>
+                                <span className="text-[8px] font-mono text-slate-400 shrink-0">
+                                  {formatHourMinute(c.inicioEn)}
+                                </span>
+                              </div>
                             </div>
                           </button>
                         )

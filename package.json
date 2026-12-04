@@ -19,11 +19,14 @@
   "dependencies": {
     "@gsap/react": "^2.1.2",
     "@ricky0123/vad-web": "0.0.30",
+    "@types/three": "^0.187.0",
     "gsap": "^3.15.0",
+    "lucide-react": "^1.87.0",
     "onnxruntime-web": "1.30.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.18.3"
+    "react-router-dom": "^7.18.3",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

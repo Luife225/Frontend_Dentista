@@ -32,6 +32,16 @@ export type CoroVozTargetId =
   | 'appt-field-modality'
   | 'appt-field-reason'
   | 'appt-btn-submit'
+  | 'paciente-tab-resumen'
+  | 'paciente-tab-historia'
+  | 'paciente-tab-odontograma'
+  | 'paciente-tab-radiografias'
+  | 'paciente-tab-documentos'
+  | 'paciente-btn-agendar'
+  | 'paciente-btn-open-pacs'
+  | 'pacs-btn-analyze-ml'
+  | 'pacs-btn-manual'
+  | 'pacs-btn-send-odontogram'
 
 export interface CoroVozTargetMeta {
   id: CoroVozTargetId
@@ -213,6 +223,56 @@ export const COROVOZ_TARGETS: Record<CoroVozTargetId, CoroVozTargetMeta> = {
     id: 'appt-btn-submit',
     label: 'Botón Agendar Cita',
     description: 'Confirma y guarda la cita validada en la base de datos.',
+  },
+  'paciente-tab-resumen': {
+    id: 'paciente-tab-resumen',
+    label: 'Pestaña Resumen del paciente',
+    description: 'Vista general del paciente: próxima cita, última visita, alertas clínicas y estado.',
+  },
+  'paciente-tab-historia': {
+    id: 'paciente-tab-historia',
+    label: 'Pestaña Historia clínica',
+    description: 'Antecedentes médicos, alergias, medicamentos, evoluciones y notas clínicas.',
+  },
+  'paciente-tab-odontograma': {
+    id: 'paciente-tab-odontograma',
+    label: 'Pestaña Odontograma',
+    description: 'Odontograma interactivo 2D y 3D para registrar caries, restauraciones y hallazgos por pieza.',
+  },
+  'paciente-tab-radiografias': {
+    id: 'paciente-tab-radiografias',
+    label: 'Pestaña Radiografías',
+    description: 'Estación de radiografías panorámicas/periapicales con análisis asistido por IA.',
+  },
+  'paciente-tab-documentos': {
+    id: 'paciente-tab-documentos',
+    label: 'Pestaña Documentos',
+    description: 'Consentimientos informados, recetas, informes y archivos compartidos.',
+  },
+  'paciente-btn-agendar': {
+    id: 'paciente-btn-agendar',
+    label: 'Botón Agendar cita del paciente',
+    description: 'Abre el formulario para programar una cita directamente para este paciente.',
+  },
+  'paciente-btn-open-pacs': {
+    id: 'paciente-btn-open-pacs',
+    label: 'Abrir Estación PACS (Ver radiografía)',
+    description: 'Abre el visor diagnóstico de radiografías con cajas de IA y marcado manual.',
+  },
+  'pacs-btn-analyze-ml': {
+    id: 'pacs-btn-analyze-ml',
+    label: 'Analizar radiografía con IA',
+    description: 'Ejecuta el modelo YOLOv8n para detectar caries y caries profunda.',
+  },
+  'pacs-btn-manual': {
+    id: 'pacs-btn-manual',
+    label: 'Marcar hallazgo manual en radiografía',
+    description: 'Permite dibujar manualmente un recuadro sobre una lesión no detectada.',
+  },
+  'pacs-btn-send-odontogram': {
+    id: 'pacs-btn-send-odontogram',
+    label: 'Enviar validados al Odontograma',
+    description: 'Pasa los hallazgos aceptados/corregidos directamente al borrador del Odontograma.',
   },
 }
 

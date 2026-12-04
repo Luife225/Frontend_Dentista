@@ -19,6 +19,9 @@ import {
   User,
   Phone,
   MapPin,
+  MessageCircle,
+  ExternalLink,
+  X,
 } from "lucide-react"
 
 import { useNavigate, useLocation } from "react-router-dom"
@@ -299,11 +302,11 @@ function PatientPanel({
   }
 
   return (
-    <div className="absolute inset-0 md:static md:w-80 shrink-0 flex flex-col overflow-y-auto bg-white border-l border-slate-200 shadow-xl z-20 animate-in slide-in-from-right duration-150">
-      {/* Header */}
+    <div className="absolute inset-0 md:static md:w-80 shrink-0 flex flex-col h-full overflow-hidden bg-white border-l border-slate-200 shadow-xl z-20 animate-in slide-in-from-right duration-150">
+      {/* Header siempre visible arriba con botón cerrar (X) */}
       <div
-        className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0"
-        style={{ backgroundColor: color + "15" }}
+        className="flex items-center justify-between px-4 py-3 border-b border-slate-200/70 shrink-0 sticky top-0 z-10"
+        style={{ backgroundColor: color + "18" }}
       >
         <div className="flex-1 min-w-0">
           <p
@@ -319,15 +322,18 @@ function PatientPanel({
           </p>
         </div>
         <button
+          type="button"
           onClick={onClose}
-          className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-white/50 transition-colors ml-2"
+          title="Cerrar panel de detalle"
+          aria-label="Cerrar panel de detalle"
+          className="w-8 h-8 rounded-xl bg-white/85 hover:bg-white text-slate-600 hover:text-slate-900 border border-slate-200/80 shadow-2xs flex items-center justify-center transition-all ml-2 shrink-0 cursor-pointer"
         >
-          <Icon d="M6 18L18 6M6 6l12 12" className="w-4 h-4" />
+          <X className="w-4 h-4" strokeWidth={2.2} />
         </button>
       </div>
 
-      {/* Body */}
-      <div className="grow shrink-0 p-4 space-y-3">
+      {/* Body con scroll propio para que Header y Footer nunca se pierdan */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
         {/* Procedure box */}
         <div
           className="rounded-xl p-3.5"
@@ -418,7 +424,8 @@ function PatientPanel({
             <div className="flex items-center justify-between">
               <span className="font-bold flex items-center gap-1.5 text-sky-900">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                📹 Teleconsulta Google Meet
+                <Video className="w-3.5 h-3.5 text-sky-600" />
+                <span>Teleconsulta Google Meet</span>
               </span>
               <span className="text-[10px] font-mono bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full font-bold">
                 Online
@@ -431,7 +438,9 @@ function PatientPanel({
                 rel="noopener noreferrer"
                 className="w-full py-2 px-3 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
               >
-                <span>🚀 Abrir Sala de Google Meet ↗</span>
+                <Video className="w-3.5 h-3.5" />
+                <span>Abrir Sala de Google Meet</span>
+                <ExternalLink className="w-3 h-3" />
               </a>
             ) : (
               <p className="text-[11px] text-sky-600 italic">
@@ -440,8 +449,10 @@ function PatientPanel({
             )}
           </div>
         ) : cita.consultorio ? (
-          <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center gap-2">
-            <span className="text-base">🪑</span>
+          <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <MapPin className="w-3.5 h-3.5" />
+            </div>
             <div>
               <p className="font-semibold text-slate-700">Espacio Asignado</p>
               <p className="text-[11px] text-slate-500">{cita.consultorio}</p>
@@ -449,10 +460,10 @@ function PatientPanel({
           </div>
         ) : null}
 
-        {/* ── INNOVACIÓN ZERO-COST: COMUNICACIÓN WHATSAPP Y GOOGLE CALENDAR ── */}
+        {/* Comunicación rápida: WhatsApp y Google Calendar */}
         <div className="pt-3 border-t border-slate-100 space-y-2">
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-            <span>⚡ Acciones Rápidas (Zero-Cost)</span>
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            Acciones rápidas
           </p>
           <div className="grid grid-cols-2 gap-2">
             <a
@@ -471,7 +482,8 @@ function PatientPanel({
               className="py-2 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer text-center"
               title="Abrir WhatsApp Web / Móvil con recordatorio personalizado precargado"
             >
-              <span>💬 WhatsApp Cita</span>
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>WhatsApp Cita</span>
             </a>
 
             <a
@@ -488,32 +500,15 @@ function PatientPanel({
               className="py-2 px-2.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer text-center"
               title="Guardar evento con alarmas en Google Calendar"
             >
-              <span>📅 Google Cal</span>
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
+              <span>Google Cal</span>
             </a>
           </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              downloadIcsFile({
-                title: `Cita Odontológica - ${cita.pacienteNombreCompleto}`,
-                start: cita.inicioEn,
-                end: cita.finEn,
-                details: `Cita en Coronyx Dental con ${cita.odontologoNombreCompleto}. Motivo: ${cita.motivo || 'Consulta'}.`,
-                location: cita.consultorio || 'Coronyx Dental',
-                meetUrl: cita.enlaceTeleconsulta,
-              })
-            }
-            className="w-full py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            title="Descargar archivo universal iCalendar (.ics) para Apple Calendar (iPhone/Mac) y Outlook"
-          >
-            <span>📥 Descargar recordatorio (.ics)</span>
-          </button>
         </div>
       </div>
 
       {/* Action Buttons Footer */}
-      <div className="p-4 border-t border-slate-100 space-y-2 bg-slate-50/50 shrink-0">
+      <div className="p-4 pb-6 border-t border-slate-100 space-y-2 bg-slate-50/50 shrink-0">
         {/* Confirmar cita (when PROGRAMADA) */}
         {cita.estado === "PROGRAMADA" && (
           <button
@@ -559,25 +554,23 @@ function PatientPanel({
           </div>
         )}
 
-        {/* Marcar asistencia */}
-        {["PROGRAMADA", "CONFIRMADA", "REPROGRAMADA"].includes(cita.estado) &&
+        {/* Marcar asistencia (solo cuando ya está CONFIRMADA o REPROGRAMADA) */}
+        {["CONFIRMADA", "REPROGRAMADA"].includes(cita.estado) &&
           !cita.estadoAsistencia && (
             <div className="flex gap-2">
               <button
                 onClick={() => onMarkAttendance(cita.id, "ASISTIO")}
                 className="flex-1 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Icon
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                  className="w-3.5 h-3.5"
-                />
-                Asistió
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Asistió</span>
               </button>
               <button
                 onClick={() => onMarkAttendance(cita.id, "NO_SHOW")}
                 className="flex-1 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-xl hover:bg-slate-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                ✕ No asistió
+                <X className="w-3.5 h-3.5" />
+                <span>No asistió</span>
               </button>
             </div>
           )}

@@ -217,6 +217,8 @@ export default function PatientCalendarDashboard({
   const appointmentsByDay = useMemo(() => {
     const map = new Map<string, Appointment[]>()
     for (const a of filteredAppointments) {
+      // En la cuadrícula semanal no mostramos citas canceladas para que nunca tapen una cita nueva/activa en el mismo horario
+      if (a.estado === "CANCELADA") continue
       const p = getLimaParts(a.inicioEn)
       if (!p) continue
       const list = map.get(p.dateKey) || []

@@ -7,6 +7,23 @@ import useAppointmentSlots from "../hooks/useAppointmentSlots"
 
 import { useState, useEffect, useMemo } from "react"
 import { useNavigate } from "react-router-dom"
+import {
+  Calendar,
+  CalendarPlus,
+  CheckCircle2,
+  ChevronLeft,
+  ClipboardList,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  LifeBuoy,
+  LogOut,
+  MessageCircle,
+  Building2,
+  ShieldCheck,
+  Video,
+} from "lucide-react"
 
 import { useAuth } from "../contexts/AuthContext"
 
@@ -42,6 +59,7 @@ import {
 
 import AttachmentViewerModal from "../components/features/AttachmentViewerModal"
 import TeleconsultationRoom from "../components/features/TeleconsultationRoom"
+import PatientCalendarDashboard from "../components/features/PatientCalendarDashboard"
 import {
   getGoogleCalendarUrl,
   downloadIcsFile,
@@ -823,10 +841,11 @@ function ModalCita({
 
 // ── NAV ───────────────────────────────────────────────────────────────────────
 
-const NAV: Array<{ id: Tab ;label: string ;iconPath: string }> = [
+const NAV: Array<{ id: Tab; label: string; group: string; iconPath: string }> = [
   {
     id: "inicio",
     label: "Inicio",
+    group: "Mi Salud",
     iconPath:
       "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6",
   },
@@ -834,6 +853,7 @@ const NAV: Array<{ id: Tab ;label: string ;iconPath: string }> = [
   {
     id: "agenda",
     label: "Mi agenda",
+    group: "Mi Salud",
     iconPath:
       "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
   },
@@ -841,13 +861,15 @@ const NAV: Array<{ id: Tab ;label: string ;iconPath: string }> = [
   {
     id: "tratamientos",
     label: "Mis tratamientos",
+    group: "Mi Salud",
     iconPath:
       "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2",
   },
 
   {
     id: "documentos",
-    label: "Documentos y Radiografías",
+    label: "Documentos y RX",
+    group: "Cuenta y Archivos",
     iconPath:
       "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
   },
@@ -855,6 +877,7 @@ const NAV: Array<{ id: Tab ;label: string ;iconPath: string }> = [
   {
     id: "perfil",
     label: "Mi perfil",
+    group: "Cuenta y Archivos",
     iconPath:
       "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z",
   },
@@ -884,18 +907,16 @@ function TabInicio({
       {/* Next appointment hero card */}
       {nextAppt ? (
         <div
-          className="rounded-2xl p-6 text-white relative overflow-hidden shadow-lg"
-          style={{ background: "linear-gradient(135deg, #0B3D3A, #1E8C82)" }}
+          className="rounded-2xl p-6 text-white relative overflow-hidden shadow-lg border border-white/10"
+          style={{ background: "linear-gradient(135deg, #0B3D3A 0%, #135E58 55%, #1E8C82 100%)" }}
         >
-          <div className="absolute right-4 top-4 text-6xl opacity-10">🦷</div>
-          <p
-            className="text-white/70 text-xs font-semibold uppercase tracking-widest mb-3"
-            style={{ fontFamily: "Outfit" }}
-          >
-            Próxima cita programada
-          </p>
-          <div className="flex items-start justify-between">
-            <div>
+          <div className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full bg-emerald-300/10 blur-2xl" />
+          <div className="inline-flex items-center gap-1.5 text-emerald-200/90 text-[11px] font-semibold uppercase tracking-widest mb-3" style={{ fontFamily: "Outfit" }}>
+            <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Próxima cita programada</span>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1 min-w-0">
               <p
                 className="text-2xl font-bold mb-1"
                 style={{ fontFamily: "Outfit" }}
@@ -908,15 +929,15 @@ function TabInicio({
                   : "Odontólogo asignado"}{" "}
                 · {nextAppt.consultorio || "Sillón general"}
               </p>
-              <div className="flex items-center gap-3 mt-4">
-                <div className="bg-white/15 rounded-lg px-3 py-1.5">
-                  <p className="text-[10px] text-white/60 font-medium">Fecha</p>
+              <div className="flex flex-wrap items-center gap-3 mt-4">
+                <div className="bg-white/12 backdrop-blur-xs border border-white/10 rounded-xl px-3.5 py-2">
+                  <p className="text-[10px] text-white/65 font-medium uppercase tracking-wider">Fecha</p>
                   <p className="text-sm font-bold">
                     {formatLimaDate(nextAppt.inicioEn)}
                   </p>
                 </div>
-                <div className="bg-white/15 rounded-lg px-3 py-1.5">
-                  <p className="text-[10px] text-white/60 font-medium">
+                <div className="bg-white/12 backdrop-blur-xs border border-white/10 rounded-xl px-3.5 py-2">
+                  <p className="text-[10px] text-white/65 font-medium uppercase tracking-wider">
                     Horario (Lima)
                   </p>
                   <p className="text-sm font-bold">
@@ -924,14 +945,22 @@ function TabInicio({
                     {formatLimaTime(nextAppt.finEn)}
                   </p>
                 </div>
-                <div className="bg-white/15 rounded-lg px-3 py-1.5">
-                  <p className="text-[10px] text-white/60 font-medium">
+                <div className="bg-white/12 backdrop-blur-xs border border-white/10 rounded-xl px-3.5 py-2">
+                  <p className="text-[10px] text-white/65 font-medium uppercase tracking-wider">
                     Modalidad
                   </p>
-                  <p className="text-sm font-bold">
-                    {nextAppt.modalidad === "VIRTUAL"
-                      ? "💻 Virtual"
-                      : "🏥 Presencial"}
+                  <p className="text-sm font-bold inline-flex items-center gap-1.5">
+                    {nextAppt.modalidad === "VIRTUAL" ? (
+                      <>
+                        <Video className="w-3.5 h-3.5 text-sky-300" />
+                        <span>Virtual</span>
+                      </>
+                    ) : (
+                      <>
+                        <Building2 className="w-3.5 h-3.5 text-emerald-300" />
+                        <span>Presencial</span>
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -946,15 +975,18 @@ function TabInicio({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
                       >
-                        <span>📹 Unirse a Videollamada (Google Meet) ↗</span>
+                        <Video className="w-3.5 h-3.5" />
+                        <span>Unirse a Videollamada (Google Meet)</span>
+                        <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
                       onJoinTeleconsulta && (
                         <button
                           onClick={() => onJoinTeleconsulta(nextAppt.id)}
-                          className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
                         >
-                          <span>📹 Ingresar a Sala Virtual</span>
+                          <Video className="w-3.5 h-3.5" />
+                          <span>Ingresar a Sala Virtual</span>
                         </button>
                       )
                     )}
@@ -969,8 +1001,9 @@ function TabInicio({
                       {nextAppt.enlaceTeleconsulta}
                     </a>
                   ) : (
-                    <p className="text-xs text-amber-200 font-medium">
-                      ⏳ Tu odontólogo activará el enlace de videollamada al iniciar la consulta.
+                    <p className="inline-flex items-center gap-1.5 text-xs text-amber-200 font-medium">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>Tu odontólogo activará el enlace de videollamada al iniciar la consulta.</span>
                     </p>
                   )}
                 </div>
@@ -992,7 +1025,8 @@ function TabInicio({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-semibold transition-all backdrop-blur-xs cursor-pointer shadow-xs"
                   title="Agregar a mi Google Calendar con alertas automáticas a 24h y 2h"
                 >
-                  <span>📅 Google Cal</span>
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Google Calendar</span>
                 </a>
 
                 <button
@@ -1009,7 +1043,8 @@ function TabInicio({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-semibold transition-all backdrop-blur-xs cursor-pointer shadow-xs"
                   title="Descargar archivo universal .ics (Apple, Google, Outlook, Android)"
                 >
-                  <span>📥 Guardar (.ics)</span>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Guardar (.ics)</span>
                 </button>
 
                 <a
@@ -1021,18 +1056,20 @@ function TabInicio({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/90 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
                   title="Contactar a Recepción por WhatsApp"
                 >
-                  <span>💬 WhatsApp Recepción</span>
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp Recepción</span>
                 </a>
               </div>
             </div>
             <span
-              className={`text-xs font-semibold px-3 py-1 rounded-full ${
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full shrink-0 ${
                 nextAppt.estado === "CONFIRMADA"
-                  ? "bg-emerald-400/20 border border-emerald-400/40 text-emerald-300"
+                  ? "bg-emerald-400/20 border border-emerald-400/40 text-emerald-200"
                   : "bg-amber-400/20 border border-amber-400/40 text-amber-200"
               }`}
             >
-              {nextAppt.estado === "CONFIRMADA" ? "✓ Confirmada" : "Programada"}
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{nextAppt.estado === "CONFIRMADA" ? "Confirmada" : "Programada"}</span>
             </span>
           </div>
         </div>
@@ -1073,52 +1110,61 @@ function TabInicio({
         >
           Accesos rápidos
         </p>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             {
-              icon: "📅",
+              IconComp: CalendarPlus,
               label: "Solicitar cita",
+              sub: "Agendar turno",
               action: onRequestAppt,
-              accent: "#1E8C82",
+              accent: "#0D9488",
             },
-
             {
-              icon: "🗓️",
+              IconComp: Calendar,
               label: "Mi agenda",
+              sub: "Citas y horarios",
               action: () => onNavigate("agenda"),
               accent: "#0284C7",
             },
-
             {
-              icon: "🦷",
+              IconComp: ClipboardList,
               label: "Tratamientos",
+              sub: "Plan y avances",
               action: () => onNavigate("tratamientos"),
-              accent: "#0D9488",
+              accent: "#0B3D3A",
             },
-
             {
-              icon: "📋",
-              label: "Documentos",
+              IconComp: FileText,
+              label: "Documentos y RX",
+              sub: "Visor PACS seguro",
               action: () => onNavigate("documentos"),
               accent: "#D97706",
             },
-          ].map((q, i) => (
-            <button
-              key={i}
-              onClick={q.action}
-              className="flex flex-col items-center gap-2 p-4 bg-white rounded-2xl border border-slate-100 hover:shadow-md hover:border-transparent transition-all group cursor-pointer"
-            >
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-xl"
-                style={{ backgroundColor: q.accent + "15" }}
+          ].map((q, i) => {
+            const IconComp = q.IconComp
+            return (
+              <button
+                key={i}
+                onClick={q.action}
+                className="flex flex-col items-start gap-2.5 p-4 bg-white rounded-2xl border border-slate-200/70 hover:border-teal-300 hover:shadow-md hover:-translate-y-0.5 transition-all group cursor-pointer text-left"
               >
-                {q.icon}
-              </div>
-              <span className="text-xs font-semibold text-slate-600 text-center">
-                {q.label}
-              </span>
-            </button>
-          ))}
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105"
+                  style={{ backgroundColor: q.accent + "14", color: q.accent }}
+                >
+                  <IconComp className="w-5 h-5" strokeWidth={1.9} />
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-slate-800 block">
+                    {q.label}
+                  </span>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">
+                    {q.sub}
+                  </span>
+                </div>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -2884,15 +2930,17 @@ export default function PatientApp() {
         </div>
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar unificado con DashboardLayout (#0B3D3A) */}
       <aside
+        data-patient-sidebar
         className={`${
           collapsed ? "w-14" : "w-56"
-        } shrink-0 flex flex-col h-full transition-all duration-200 bg-white border-r border-slate-100`}
+        } shrink-0 flex flex-col h-full transition-all duration-200`}
+        style={{ backgroundColor: "#0B3D3A" }}
       >
-        {/* Logo */}
+        {/* Logo + role badge */}
         <div
-          className={`flex items-center gap-2.5 px-4 py-4 border-b border-slate-100 ${
+          className={`flex items-center gap-3 px-4 py-4 border-b border-white/8 ${
             collapsed ? "justify-center" : ""
           }`}
         >
@@ -2911,15 +2959,12 @@ export default function PatientApp() {
               />
               <div className="flex-1 min-w-0">
                 <p
-                  className="font-bold text-sm leading-tight tracking-wide"
-                  style={{ fontFamily: "Outfit", color: "#0B3D3A" }}
+                  className="text-white text-sm font-bold leading-tight tracking-wide"
+                  style={{ fontFamily: "Outfit" }}
                 >
                   CORONYX
                 </p>
-                <p
-                  className="text-[10px] font-medium"
-                  style={{ color: "#1E8C82" }}
-                >
+                <p className="text-xs font-medium text-emerald-300">
                   Portal del Paciente
                 </p>
               </div>
@@ -2927,143 +2972,168 @@ export default function PatientApp() {
           )}
         </div>
 
-        {/* Nav */}
-        <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto">
-          {NAV.map((item) => {
-            const active = tab === item.id
-
+        {/* Nav agrupado como DashboardLayout */}
+        <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-4">
+          {["Mi Salud", "Cuenta y Archivos"].map((group) => {
+            const upcomingCount = appointments.filter((a) => isUpcomingAppointment(a)).length
             return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                title={collapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-sm transition-all relative cursor-pointer ${
-                  collapsed ? "justify-center" : ""
-                } ${
-                  active
-                    ? "bg-cyan-50 text-cyan-700"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-                }`}
-              >
-                <svg
-                  className="w-4 h-4 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  viewBox="0 0 24 24"
-                >
-                  <path d={item.iconPath} />
-                </svg>
+              <div key={group}>
                 {!collapsed && (
-                  <span className="font-medium text-[13px]">{item.label}</span>
+                  <p
+                    className="text-white/25 text-[11px] font-semibold uppercase tracking-widest px-2 mb-1.5"
+                    style={{ fontFamily: "Outfit" }}
+                  >
+                    {group}
+                  </p>
                 )}
-                {active && !collapsed && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-r bg-cyan-500" />
-                )}
-              </button>
+                <div className="space-y-0.5">
+                  {NAV.filter((n) => n.group === group).map((item) => {
+                    const active = tab === item.id
+                    const badge =
+                      item.id === "agenda" && upcomingCount > 0 ? upcomingCount : undefined
+
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setTab(item.id)}
+                        title={collapsed ? item.label : undefined}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm transition-all relative cursor-pointer ${
+                          collapsed ? "justify-center" : ""
+                        } ${
+                          active
+                            ? "bg-emerald-400/15 text-emerald-300"
+                            : "text-white/55 hover:text-white/90 hover:bg-white/5"
+                        }`}
+                      >
+                        <svg
+                          className="w-4 h-4 shrink-0"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d={item.iconPath} />
+                        </svg>
+                        {!collapsed && (
+                          <span className="flex-1 text-left font-medium text-[13px] truncate">
+                            {item.label}
+                          </span>
+                        )}
+                        {badge && !collapsed && (
+                          <span className="min-w-4 h-4 px-1 bg-emerald-400 text-[#0B3D3A] text-[10px] font-bold rounded-full flex items-center justify-center shrink-0">
+                            {badge}
+                          </span>
+                        )}
+                        {badge && collapsed && (
+                          <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-400 rounded-full" />
+                        )}
+                        {active && !collapsed && (
+                          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-4 rounded-r bg-emerald-400" />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             )
           })}
         </nav>
- 
+
         {/* Mesa de Ayuda & Incidencias */}
         <div className="px-2 pb-2">
           <button
             onClick={() => navigate("/app/solicitudes")}
             title="Mesa de Ayuda & Incidencias"
-            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 transition-all cursor-pointer ${
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-emerald-200 bg-white/8 hover:bg-white/14 border border-white/10 transition-all cursor-pointer ${
               collapsed ? "justify-center" : ""
             }`}
           >
-            <span className="text-sm">🆘</span>
+            <LifeBuoy className="w-4 h-4 shrink-0 text-emerald-300" strokeWidth={1.85} />
             {!collapsed && <span>Mesa de Ayuda</span>}
           </button>
         </div>
 
-        {/* User row */}
+        {/* User row + collapse (idéntico a DashboardLayout) */}
         <div
-          className={`p-3 border-t border-slate-100 flex ${
+          className={`p-3 border-t border-white/8 flex ${
             collapsed ? "justify-center" : "items-center gap-2"
           }`}
         >
           {!collapsed && (
             <>
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+              <button
+                onClick={() => setTab("perfil")}
+                className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-xs font-bold shrink-0 cursor-pointer"
+                title="Ver mi perfil"
+              >
                 {initials}
-              </div>
+              </button>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-slate-700 truncate">
+                <p className="text-white/85 text-xs font-medium truncate">
                   {fullName}
                 </p>
-                <p className="text-[10px] text-slate-400 truncate">Paciente</p>
+                <p className="text-white/35 text-[11px] truncate">
+                  Paciente · {user?.clinicaNombre || "Coronyx Dental"}
+                </p>
               </div>
               <button
                 onClick={onLogout}
-                className="text-slate-300 hover:text-slate-500 transition-colors text-xs cursor-pointer"
+                className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 title="Cerrar sesión"
               >
-                ⏏
+                <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             </>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center text-slate-400 shrink-0 cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 transition-colors flex items-center justify-center text-white/50 hover:text-white shrink-0 cursor-pointer"
+            title={collapsed ? "Expandir menú" : "Colapsar menú"}
           >
-            <svg
-              className={`w-3 h-3 transition-transform ${
+            <ChevronLeft
+              className={`w-3.5 h-3.5 transition-transform ${
                 collapsed ? "rotate-180" : ""
               }`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
+              strokeWidth={2}
+            />
           </button>
         </div>
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top bar */}
-        <header className="h-12 bg-white border-b border-slate-100 flex items-center px-6 gap-4 shrink-0">
-          <h2
-            className="text-sm font-semibold text-slate-700"
-            style={{ fontFamily: "Outfit" }}
-          >
-            {SECTION_TITLES[tab]}
-          </h2>
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
+        {/* Top bar unificado */}
+        <header className="h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 flex items-center px-6 gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2
+              className="text-sm font-bold text-slate-800 truncate"
+              style={{ fontFamily: "Outfit" }}
+            >
+              {SECTION_TITLES[tab]}
+            </h2>
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200/70 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Portal Seguro
+            </span>
+          </div>
           <div className="flex-1" />
           <button
             onClick={() => setShowModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors cursor-pointer"
-            style={{ backgroundColor: "#1E8C82" }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white rounded-xl transition-all hover:brightness-110 shadow-xs cursor-pointer"
+            style={{ backgroundColor: "#0B3D3A" }}
           >
-            <svg
-              className="w-3.5 h-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 4v16m8-8H4"
-              />
-            </svg>
-            Solicitar cita
+            <CalendarPlus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Solicitar cita</span>
           </button>
-          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white text-xs font-bold cursor-pointer">
+          <button
+            onClick={() => setTab("perfil")}
+            className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white text-xs font-bold cursor-pointer ring-2 ring-emerald-500/20 hover:ring-emerald-500/40 transition-all"
+            title={fullName}
+          >
             {initials}
-          </div>
+          </button>
         </header>
 
         {/* Content */}
@@ -3077,7 +3147,7 @@ export default function PatientApp() {
             />
           )}
           {tab === "agenda" && (
-            <TabAgenda
+            <PatientCalendarDashboard
               appointments={appointments}
               requests={requests}
               onRequestAppt={() => setShowModal(true)}
@@ -3100,10 +3170,10 @@ export default function PatientApp() {
           )}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="fixed bottom-6 right-6 bg-emerald-500 hover:bg-emerald-600 text-white p-3.5 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2 group z-50 cursor-pointer"
+          className="fixed bottom-6 right-6 bg-emerald-600 hover:bg-emerald-500 text-white p-3.5 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2 group z-50 cursor-pointer border border-emerald-400/30"
           title="Contactar con Recepción por WhatsApp"
         >
-          <span className="text-xl">💬</span>
+          <MessageCircle className="w-5 h-5 shrink-0" strokeWidth={2} />
           <span className="max-w-0 overflow-hidden group-hover:max-w-xs transition-all duration-300 text-xs font-bold whitespace-nowrap">
             ¿Dudas sobre tu cita? Escríbenos
           </span>

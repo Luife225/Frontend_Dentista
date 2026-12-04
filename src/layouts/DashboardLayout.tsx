@@ -1,8 +1,24 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
+import {
+  Search,
+  Bell,
+  ChevronLeft,
+  LogOut,
+  ArrowLeft,
+  ArrowRight,
+  Command,
+} from 'lucide-react'
 import { useAuth, type Role } from '../contexts/AuthContext'
 import { MODULE_ROLES, type ModuleId } from '../routes/moduleAccess'
-import { getUnreadCount } from '../services/notificationService'
+import {
+  getUnreadCount,
+  getMyNotifications,
+  markAsRead,
+  markAllAsRead,
+  type NotificationDto,
+} from '../services/notificationService'
+import { fetchPatientsFromApi, type BackendPatientDto } from '../services/patientService'
 import AIAssistant from '../components/features/AIAssistant'
 import CoroVozStageOverlay from '../components/features/CoroVozStageOverlay'
 import AgendarCitaModal from '../components/agenda/AgendarCitaModal'
@@ -280,6 +296,18 @@ function DashboardContent() {
 
   const [unreadNotifCount, setUnreadNotifCount] = useState<number>(0)
 
+  // Command Palette (Ctrl + K) y Popover de Campana en vivo
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [cmdQuery, setCmdQuery] = useState("")
+  const [cmdPatients, setCmdPatients] = useState<BackendPatientDto[]>([])
+  const [cmdLoading, setCmdLoading] = useState(false)
+  const cmdInputRef = useRef<HTMLInputElement | null>(null)
+
+  const [bellOpen, setBellOpen] = useState(false)
+  const [recentNotifs, setRecentNotifs] = useState<NotificationDto[]>([])
+  const [bellLoading, setBellLoading] = useState(false)
+  const bellRef = useRef<HTMLDivElement | null>(null)
+
   const fetchUnread = useCallback(async () => {
     try {
       const res = await getUnreadCount()
@@ -289,6 +317,86 @@ function DashboardContent() {
       // ignore
     }
   }, [])
+
+  // Atajo global Ctrl+K / Cmd+K para abrir el buscador universal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setCmdOpen((prev) => !prev)
+        setBellOpen(false)
+      } else if (e.key === "Escape") {
+        setCmdOpen(false)
+        setBellOpen(false)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  // Cargar pacientes bajo demanda la primera vez que se abre Ctrl+K
+  useEffect(() => {
+    if (!cmdOpen) return
+    setTimeout(() => cmdInputRef.current?.focus(), 40)
+    if (cmdPatients.length === 0 && role && ["ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA"].includes(role)) {
+      setCmdLoading(true)
+      fetchPatientsFromApi()
+        .then((pts) => setCmdPatients(pts))
+        .catch(() => {})
+        .finally(() => setCmdLoading(false))
+    }
+  }, [cmdOpen, cmdPatients.length, role])
+
+  // Cerrar popover de campana al hacer clic fuera
+  useEffect(() => {
+    if (!bellOpen) return
+    const onClickOutside = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", onClickOutside)
+    return () => document.removeEventListener("mousedown", onClickOutside)
+  }, [bellOpen])
+
+  const openBellPopover = async () => {
+    const next = !bellOpen
+    setBellOpen(next)
+    setCmdOpen(false)
+    if (next) {
+      setBellLoading(true)
+      try {
+        const list = await getMyNotifications()
+        setRecentNotifs((list || []).slice(0, 6))
+      } catch {
+        setRecentNotifs([])
+      } finally {
+        setBellLoading(false)
+      }
+    }
+  }
+
+  const handleMarkSingleRead = async (id: string) => {
+    try {
+      await markAsRead(id)
+      setRecentNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, estado: "LEIDO" } : n)))
+      void fetchUnread()
+      window.dispatchEvent(new Event("coronyx:notifications-read"))
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleMarkAllBellRead = async () => {
+    try {
+      await markAllAsRead()
+      setRecentNotifs((prev) => prev.map((n) => ({ ...n, estado: "LEIDO" })))
+      setUnreadNotifCount(0)
+      window.dispatchEvent(new Event("coronyx:notifications-read"))
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     fetchUnread()
@@ -460,7 +568,7 @@ function DashboardContent() {
               onClick={() => navigate("/app/patient-portal")}
               className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-semibold border border-emerald-500/30 transition-all cursor-pointer"
             >
-              <span>←</span>
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Volver a Mi Portal</span>
             </button>
           </div>
@@ -471,7 +579,7 @@ function DashboardContent() {
               onClick={() => navigate("/app/super-admin")}
               className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold border border-amber-500/30 transition-all cursor-pointer"
             >
-              <span>←</span>
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Portal Super Admin</span>
             </button>
           </div>
@@ -505,32 +613,24 @@ function DashboardContent() {
               </div>
               <button
                 onClick={logout}
-                className="text-white/25 hover:text-white/60 transition-colors text-xs"
+                className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 title="Cerrar sesión"
               >
-                ⏏
+                <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             </>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="w-6 h-6 rounded-md bg-white/5 hover:bg-white/10 transition-colors flex items-center justify-center text-white/40 hover:text-white/70 shrink-0"
+            className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 transition-colors flex items-center justify-center text-white/50 hover:text-white shrink-0 cursor-pointer"
+            title={collapsed ? "Expandir menú" : "Colapsar menú"}
           >
-            <svg
-              className={`w-3 h-3 transition-transform ${
+            <ChevronLeft
+              className={`w-3.5 h-3.5 transition-transform ${
                 collapsed ? "rotate-180" : ""
               }`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
+              strokeWidth={2}
+            />
           </button>
         </div>
       </aside>
@@ -551,42 +651,107 @@ function DashboardContent() {
             </span>
           )}
           <div className="flex-1" />
-          <div className="relative min-w-0 w-44 focus-within:w-60 transition-[width]">
-            <svg
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-            <input
-              className="w-full pl-8 pr-2 sm:pr-4 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400/50 bg-slate-50"
-              placeholder="Buscar paciente, cita..."
-            />
-          </div>
-
-          <button className="relative shrink-0 p-1.5 text-slate-400 hover:text-slate-600 transition-colors">
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-              />
-            </svg>
-            <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-rose-500 rounded-full"></span>
+          {/* Trigger de Buscador Global Ctrl+K */}
+          <button
+            type="button"
+            onClick={() => {
+              setCmdOpen(true)
+              setBellOpen(false)
+            }}
+            className="h-8 flex items-center gap-2 min-w-0 w-44 sm:w-64 px-3 text-xs border border-slate-200 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+            <span className="flex-1 text-left truncate">Buscar paciente, módulo...</span>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-white text-slate-500 rounded border border-slate-200">
+              <Command className="w-2.5 h-2.5" strokeWidth={2} />K
+            </kbd>
           </button>
+
+          {/* Campana Interactiva con Popover en Vivo */}
+          <div className="relative" ref={bellRef}>
+            <button
+              type="button"
+              onClick={openBellPopover}
+              className={`relative shrink-0 h-8 w-8 flex items-center justify-center rounded-full transition-colors cursor-pointer ${
+                bellOpen ? "bg-[#B8F2C2] text-[#0D3B2E]" : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+              }`}
+              title="Notificaciones recientes"
+            >
+              <Bell className="w-4 h-4" strokeWidth={1.75} />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-rose-600 text-white text-[10px] font-bold tabular-nums rounded-full flex items-center justify-center">
+                  {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
+                </span>
+              )}
+            </button>
+
+            {bellOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,0.14)] border border-slate-200 z-50 overflow-hidden animate-in fade-in duration-150">
+                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900" style={{ fontFamily: "Outfit" }}>
+                      Notificaciones en vivo
+                    </p>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      {unreadNotifCount > 0 ? `${unreadNotifCount} sin leer` : "Estás al día"}
+                    </p>
+                  </div>
+                  {unreadNotifCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllBellRead}
+                      className="text-xs font-semibold text-[#0B3D3A] hover:underline cursor-pointer"
+                    >
+                      Marcar todas leídas
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                  {bellLoading ? (
+                    <p className="p-6 text-center text-xs text-slate-500">Cargando alertas...</p>
+                  ) : recentNotifs.length === 0 ? (
+                    <p className="p-6 text-center text-xs text-slate-500">Sin notificaciones recientes.</p>
+                  ) : (
+                    recentNotifs.map((n) => {
+                      const isUnread = n.estado !== "LEIDO" && n.estado !== "LEIDA"
+                      return (
+                        <div
+                          key={n.id}
+                          onClick={() => isUnread && handleMarkSingleRead(n.id)}
+                          className={`px-4 py-3 text-xs transition-colors cursor-pointer ${
+                            isUnread ? "bg-emerald-50/50 hover:bg-emerald-50" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-semibold text-slate-900 leading-snug">{n.titulo}</p>
+                            {isUnread && <span className="w-2 h-2 rounded-full bg-emerald-600 mt-1 shrink-0" />}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{n.cuerpoMensaje}</p>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+
+                {MODULE_ROLES.notificaciones.includes(role) && (
+                  <div className="p-2.5 bg-slate-50 border-t border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBellOpen(false)
+                        navigate("/app/notificaciones")
+                      }}
+                      className="w-full h-9 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Abrir Centro de Recordatorios</span>
+                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <div
             className={`w-7 h-7 shrink-0 rounded-full bg-gradient-to-br ${meta.avatarBg} flex items-center justify-center text-white text-xs font-bold cursor-pointer`}
           >
@@ -609,6 +774,125 @@ function DashboardContent() {
           {['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA'].includes(role) && <AIAssistant expanded={showAI} onOpen={() => setShowAI(true)} onClose={() => setShowAI(false)} />}
         </main>
       </div>
+
+      {/* Modal de Buscador Global (Ctrl + K) */}
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-950/55 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 h-12 border-b border-slate-200/80 bg-slate-50">
+              <Search className="w-4 h-4 text-[#0B3D3A] shrink-0" strokeWidth={1.75} />
+              <input
+                ref={cmdInputRef}
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const q = cmdQuery.trim().toLowerCase()
+                    const firstMod = navItems.find((n) => n.label.toLowerCase().includes(q))
+                    if (firstMod) {
+                      navigate(firstMod.route)
+                      setCmdOpen(false)
+                      setCmdQuery("")
+                    } else if (cmdPatients.length > 0) {
+                      navigate("/app/pacientes")
+                      setCmdOpen(false)
+                      setCmdQuery("")
+                    }
+                  }
+                }}
+                placeholder="Ir a un módulo o buscar paciente por nombre / DNI..."
+                className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCmdOpen(false)}
+                className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-500 cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-3 space-y-3">
+              {/* Módulos autorizados */}
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
+                  Accesos Rápidos · {ROLE_LABELS[role]}
+                </p>
+                <div className="space-y-0.5">
+                  {navItems
+                    .filter((item) => item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()))
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(item.route)
+                          setCmdOpen(false)
+                          setCmdQuery("")
+                        }}
+                        className="w-full h-9 flex items-center justify-between px-3 rounded-xl text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-[#0B3D3A] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <NavIcon d={item.iconPath} />
+                          <span>{item.label}</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.75} />
+                      </button>
+                    ))}
+                </div>
+              </div>
+
+              {/* Pacientes reales */}
+              {MODULE_ROLES.pacientes.includes(role) && (
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
+                    Pacientes {cmdLoading ? "(cargando...)" : ""}
+                  </p>
+                  <div className="space-y-0.5">
+                    {cmdPatients
+                      .filter((p) =>
+                        `${p.nombres} ${p.apellidos} ${p.numeroDocumento || ""} ${p.telefono || ""}`
+                          .toLowerCase()
+                          .includes(cmdQuery.trim().toLowerCase())
+                      )
+                      .slice(0, 6)
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            navigate("/app/pacientes")
+                            setCmdOpen(false)
+                            setCmdQuery("")
+                          }}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                          <div className="text-left min-w-0">
+                            <p className="font-semibold text-slate-900 truncate">
+                              {p.nombres} {p.apellidos}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              DNI: {p.numeroDocumento || "Sin doc."} · {p.telefono || "Sin teléfono"}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#B8F2C2] text-[#0D3B2E] shrink-0">
+                            Abrir ficha
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* El asistente aplica los permisos de cada modo */}
       <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />

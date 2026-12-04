@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Smartphone, Mail, MessageSquare, Send } from 'lucide-react'
 import {
   REMINDER_VARIABLES,
   getSavedTemplates,
@@ -166,8 +167,9 @@ export default function PatientDirectReminderModal({
           {/* Datos de contacto destino */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                📱 WhatsApp del paciente (+{settings.ladaPais})
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 mb-1">
+                <Smartphone className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+                <span>WhatsApp del paciente (+{settings.ladaPais})</span>
               </label>
               <input
                 type="text"
@@ -178,8 +180,9 @@ export default function PatientDirectReminderModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                ✉️ Correo electrónico del paciente
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 mb-1">
+                <Mail className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+                <span>Correo electrónico del paciente</span>
               </label>
               <input
                 type="email"
@@ -259,7 +262,8 @@ export default function PatientDirectReminderModal({
                 }}
                 className="px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-45 flex items-center gap-1.5"
               >
-                <span>✉️ Enviar por Correo</span>
+                <Mail className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Enviar por Correo</span>
               </button>
 
               <button
@@ -269,9 +273,10 @@ export default function PatientDirectReminderModal({
                   setChannel('WHATSAPP')
                   void handleDispatch('WHATSAPP')
                 }}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-45 flex items-center gap-2"
+                className="h-9 px-4 rounded-full bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 inline-flex items-center gap-1.5"
               >
-                <span>💬 Enviar por WhatsApp</span>
+                <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Enviar por WhatsApp</span>
               </button>
 
               {phone.trim() && email.trim() && (
@@ -282,9 +287,10 @@ export default function PatientDirectReminderModal({
                     setChannel('AMBOS')
                     void handleDispatch('AMBOS')
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-45"
+                  className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 inline-flex items-center gap-1.5"
                 >
-                  🚀 Enviar Ambos ({channel === 'AMBOS' && sending ? '...' : 'WPP + Email'})
+                  <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Enviar Ambos ({channel === 'AMBOS' && sending ? '...' : 'WPP + Email'})</span>
                 </button>
               )}
             </div>

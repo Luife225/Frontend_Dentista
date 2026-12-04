@@ -1,4 +1,16 @@
 import { useState, useEffect, useMemo, useRef } from "react"
+import {
+  ShieldAlert,
+  ShieldCheck,
+  Lock,
+  Plus,
+  FileText,
+  AlertTriangle,
+  X,
+  CheckCircle2,
+  Clock,
+  MessageSquare,
+} from "lucide-react"
 
 import {
   getEncountersByPatient,
@@ -1527,10 +1539,12 @@ export default function HistoriaClinica({
   if (!isOdontologo) {
     return (
       <div className="flex-1 flex items-center justify-center p-8 bg-slate-50 h-full">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center shadow-xs">
-          <span className="text-3xl">🔒</span>
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center">
+          <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
+            <Lock className="w-5 h-5" strokeWidth={1.75} />
+          </div>
           <p
-            className="font-bold text-slate-800 text-sm mt-3"
+            className="font-bold text-slate-900 text-sm mt-3"
             style={{ fontFamily: "Outfit" }}
           >
             Acceso Restringido a Historia Clínica
@@ -1634,115 +1648,151 @@ export default function HistoriaClinica({
         )}
 
         {/* Encabezado de la lista */}
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between">
           <div>
             <p
-              className="text-xs font-bold text-slate-800 uppercase tracking-wider"
+              className="text-xs font-bold text-slate-900 uppercase tracking-wider"
               style={{ fontFamily: "Outfit" }}
             >
-              Atenciones Clínicas
+              Línea de Evolución
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              {encounters.length} registro{encounters.length !== 1 ? "s" : ""}{" "}
-              encontrado{encounters.length !== 1 ? "s" : ""}
+            <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+              {encounters.length} registro{encounters.length !== 1 ? "s" : ""}
             </p>
           </div>
           <button
             onClick={() => setModal("new")}
-            className="w-7 h-7 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+            className="h-8 w-8 bg-[#111827] hover:bg-slate-800 text-white rounded-full flex items-center justify-center transition-colors cursor-pointer"
             title="Nueva atención clínica"
           >
-            <Icon d="M12 4v16m8-8H4" className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Lista de encuentros */}
-        <div className="flex-1 overflow-y-auto">
+        {/* Lista de encuentros estilo Timeline Stepper */}
+        <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading ? (
-            <div className="p-6 text-center text-xs text-slate-400">
-              <span className="inline-block animate-spin mr-1.5">⏳</span>{" "}
-              Cargando historial...
+            <div className="p-6 text-center text-xs text-slate-500">
+              Cargando historial clínico...
             </div>
           ) : encounters.length === 0 ? (
             <div className="px-4 py-10 text-center">
-              <Icon
-                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                className="w-8 h-8 mx-auto mb-2 text-slate-300"
-              />
-              <p className="text-xs text-slate-400 mb-2">
+              <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300" strokeWidth={1.5} />
+              <p className="text-xs text-slate-500 mb-2">
                 Sin atenciones registradas
               </p>
               <button
                 onClick={() => setModal("new")}
-                className="text-xs text-cyan-600 hover:text-cyan-700 font-semibold cursor-pointer"
+                className="text-xs text-[#0B3D3A] hover:underline font-semibold cursor-pointer"
               >
                 + Registrar primera atención
               </button>
             </div>
           ) : (
-            encounters.map((e) => {
-              const isActive = activeEncounter?.id === e.id
+            <div className="relative pl-3 before:content-[''] before:absolute before:left-[15px] before:top-4 before:bottom-4 before:w-px before:bg-slate-200 space-y-1.5">
+              {encounters.map((e) => {
+                const isActive = activeEncounter?.id === e.id
+                const isConfirmado = e.estado === "CONFIRMADO"
 
-              const isConfirmado = e.estado === "CONFIRMADO"
-
-              return (
-                <button
-                  key={e.id}
-                  onClick={() => {
-                    setSelectedEncounterId(e.id)
-
-                    setSelectedVersionId(e.versionActual?.id || null)
-                  }}
-                  className={`w-full text-left px-4 py-3 border-b border-slate-50 transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-cyan-50/80 border-l-2 border-l-cyan-600"
-                      : "hover:bg-slate-50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="text-xs font-bold text-slate-700">
-                      {fmtDate(e.fechaCreacion)}
-                    </span>
+                return (
+                  <button
+                    key={e.id}
+                    onClick={() => {
+                      setSelectedEncounterId(e.id)
+                      setSelectedVersionId(e.versionActual?.id || null)
+                    }}
+                    className={`relative w-full text-left pl-4 pr-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-emerald-50/70 border-emerald-300"
+                        : "bg-white border-transparent hover:bg-slate-50 hover:border-slate-200"
+                    }`}
+                  >
                     <span
-                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isConfirmado
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-800"
+                      className={`absolute -left-[5px] top-3.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
+                        isConfirmado ? "bg-emerald-600" : "bg-amber-500"
                       }`}
-                    >
-                      {isConfirmado ? "✓ Confirmado" : "Borrador"}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-700 font-medium line-clamp-1">
-                    {e.versionActual?.motivoConsulta ||
-                      e.versionActual?.diagnostico ||
-                      "Atención odontológica"}
-                  </p>
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-                    <span className="truncate max-w-[120px]">
-                      {e.odontologoNombreCompleto}
-                    </span>
-                    <span className="font-mono text-cyan-700 bg-cyan-100/50 px-1 rounded">
-                      v{e.totalVersiones}
-                    </span>
-                  </div>
-                </button>
-              )
-            })
+                    />
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                        {fmtDate(e.fechaCreacion)}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                          isConfirmado
+                            ? "bg-[#B8F2C2] text-[#0D3B2E]"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {isConfirmado ? (
+                          <CheckCircle2 className="w-2.5 h-2.5" strokeWidth={2} />
+                        ) : (
+                          <Clock className="w-2.5 h-2.5" strokeWidth={2} />
+                        )}
+                        <span>{isConfirmado ? "Confirmado" : "Borrador"}</span>
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 font-medium line-clamp-1">
+                      {e.versionActual?.motivoConsulta ||
+                        e.versionActual?.diagnostico ||
+                        "Atención odontológica"}
+                    </p>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                      <span className="truncate max-w-[125px]">
+                        {e.odontologoNombreCompleto}
+                      </span>
+                      <span className="font-mono tabular-nums text-[#0B3D3A] bg-emerald-50 px-1.5 py-0.5 rounded">
+                        v{e.totalVersiones}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>
 
-      {/* Panel Principal: Detalle de la Atención Activa */}
+      {/* Panel Principal: Cabecera Sticky de Farmacovigilancia + Detalle Activo */}
       <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
+        {/* Cabecera Clínica Sticky con Semáforo Permanente de Alergias */}
+        <div
+          className={`sticky top-0 z-20 px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 ${
+            allergyAlert.hasCriticalAllergy || (currentPatient?.alergias && currentPatient.alergias.trim().length > 0)
+              ? "bg-rose-50 border-rose-200 text-rose-900"
+              : "bg-emerald-50/70 border-emerald-200/70 text-[#0D3B2E]"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {allergyAlert.hasCriticalAllergy || (currentPatient?.alergias && currentPatient.alergias.trim().length > 0) ? (
+              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" strokeWidth={2} />
+            ) : (
+              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" strokeWidth={2} />
+            )}
+            <div className="truncate">
+              <span className="font-bold">Farmacovigilancia · Alergias: </span>
+              <span className="font-medium">
+                {currentPatient?.alergias && currentPatient.alergias.trim().length > 0
+                  ? currentPatient.alergias
+                  : "Sin alergias medicamentosas registradas"}
+              </span>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono tabular-nums font-semibold opacity-80 shrink-0">
+            {currentPatientName} {currentPatientDoc ? `· ${currentPatientDoc}` : ""}
+          </span>
+        </div>
+
         {errorMsg && (
           <div className="p-3 bg-rose-50 border-b border-rose-200 text-rose-700 text-xs flex items-center justify-between px-5">
-            <span>⚠ {errorMsg}</span>
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {errorMsg}
+            </span>
             <button
               onClick={() => setErrorMsg(null)}
-              className="text-rose-500 hover:text-rose-700"
+              className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
             >
-              ✕
+              <X className="w-3.5 h-3.5" strokeWidth={2} />
             </button>
           </div>
         )}
@@ -1850,7 +1900,8 @@ export default function HistoriaClinica({
                       className="px-3.5 py-1.5 border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
                       title="Enviar recomendaciones post-tratamiento por WhatsApp con 1-clic"
                     >
-                      <span>💬 Cuidados Post-Op</span>
+                      <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Cuidados Post-Op</span>
                     </a>
                   </>
                 )}

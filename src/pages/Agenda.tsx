@@ -8,6 +8,18 @@ import useAppointmentSlots from "../hooks/useAppointmentSlots"
 import { startAppointmentAttention } from "../services/clinicalEncounterService"
 
 import { useState, useEffect, useMemo, useRef } from "react"
+import {
+  Calendar,
+  CheckCircle2,
+  Activity,
+  Video,
+  Plus,
+  RefreshCw,
+  Clock,
+  User,
+  Phone,
+  MapPin,
+} from "lucide-react"
 
 import { useNavigate, useLocation } from "react-router-dom"
 import { readCoroVozAppointment } from "../utils/coroVozAppointment"
@@ -64,7 +76,58 @@ const HOUR_END = 19
 
 const TOTAL_H = HOUR_END - HOUR_START
 
-const CELL_H = 56 // px per hour slot
+const CELL_H = 88 // px per hour slot (44px per 30-min block for crisp 2-line legibility)
+
+interface OverlapPlacement {
+  cita: Appointment
+  startMin: number
+  endMin: number
+  col: number
+  totalCols: number
+}
+
+function layoutDayAppointments(dayCitas: Appointment[]): OverlapPlacement[] {
+  const items = dayCitas
+    .map((cita) => {
+      const s = getLimaHourMinute(cita.inicioEn)
+      const e = getLimaHourMinute(cita.finEn)
+      const startMin = s.hour * 60 + s.minute
+      const rawEnd = e.hour * 60 + e.minute
+      const endMin = rawEnd > startMin ? rawEnd : startMin + 30
+      return { cita, startMin, endMin }
+    })
+    .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin)
+
+  const placed: OverlapPlacement[] = []
+  let cluster: OverlapPlacement[] = []
+  let clusterEnd = -1
+
+  const flushCluster = () => {
+    if (cluster.length === 0) return
+    const maxCol = Math.max(...cluster.map((c) => c.col)) + 1
+    for (const c of cluster) {
+      c.totalCols = maxCol
+      placed.push(c)
+    }
+    cluster = []
+    clusterEnd = -1
+  }
+
+  for (const item of items) {
+    if (cluster.length > 0 && item.startMin >= clusterEnd) {
+      flushCluster()
+    }
+    const usedCols = new Set(
+      cluster.filter((c) => c.endMin > item.startMin).map((c) => c.col),
+    )
+    let col = 0
+    while (usedCols.has(col)) col++
+    cluster.push({ ...item, col, totalCols: 1 })
+    clusterEnd = Math.max(clusterEnd, item.endMin)
+  }
+  flushCluster()
+  return placed
+}
 
 // ── Colors matching the clean design from Image 1 ────────────────────────────
 
@@ -1418,30 +1481,145 @@ export default function Agenda() {
     [HOUR_START, TOTAL_H],
   )
 
+  // Línea en vivo de hora actual (Lima) actualizada cada minuto
+  const [nowTick, setNowTick] = useState<number>(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const nowLima = useMemo(() => {
+    const iso = new Date(nowTick).toISOString()
+    const { hour, minute } = getLimaHourMinute(iso)
+    const withinRange = hour >= HOUR_START && hour < HOUR_END
+    const topPct = ((hour - HOUR_START + minute / 60) / TOTAL_H) * 100
+    const label = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+    return { withinRange, topPct, label }
+  }, [nowTick])
+
+  const [hoveredPreview, setHoveredPreview] = useState<{
+    cita: Appointment
+    x: number
+    y: number
+  } | null>(null)
+
+  const agendaPulse = useMemo(() => {
+    const active = filteredCitas.filter((c) => c.estado !== "CANCELADA")
+    return {
+      total: active.length,
+      confirmed: active.filter((c) => c.estado === "CONFIRMADA").length,
+      inAttention: active.filter((c) => c.estado === "EN_ATENCION").length,
+      virtual: active.filter((c) => c.modalidad === "VIRTUAL").length,
+    }
+  }, [filteredCitas])
+
   return (
-    <div className="flex h-full bg-white relative overflow-hidden fade-in">
+    <div className="flex h-full bg-[#F8FBFA] relative overflow-hidden fade-in">
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="absolute top-4 right-6 z-50 px-4 py-2 bg-slate-900 text-white rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 border border-slate-700 animate-in fade-in duration-150">
-          <span className="w-2 h-2 rounded-full bg-teal-400" />
+        <div className="absolute top-4 right-6 z-50 px-4 py-2.5 bg-[#0F172A] text-white rounded-full shadow-xl text-xs font-semibold flex items-center gap-2 border border-white/10 animate-in fade-in duration-150">
+          <span className="w-2 h-2 rounded-full bg-[#B8F2C2]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
+      {/* Hover Preview Card Flotante (sin necesidad de hacer clic) */}
+      {hoveredPreview && (() => {
+        const c = hoveredPreview.cita
+        const color = getProcedureColor(c.motivo)
+        const s = getLimaHourMinute(c.inicioEn)
+        const e = getLimaHourMinute(c.finEn)
+        const dur = Math.max(15, e.hour * 60 + e.minute - (s.hour * 60 + s.minute))
+        const leftPos = Math.min(
+          hoveredPreview.x + 16,
+          typeof window !== "undefined" ? window.innerWidth - 316 : hoveredPreview.x + 16,
+        )
+        const topPos = Math.min(
+          Math.max(16, hoveredPreview.y - 24),
+          typeof window !== "undefined" ? window.innerHeight - 230 : hoveredPreview.y,
+        )
+
+        return (
+          <div
+            className="pointer-events-none fixed z-50 w-76 bg-white rounded-2xl shadow-[0_18px_45px_rgba(15,23,42,0.18)] border border-slate-200 overflow-hidden animate-in fade-in duration-100"
+            style={{ left: leftPos, top: topPos }}
+          >
+            <div className="h-1.5 w-full" style={{ backgroundColor: color }} />
+            <div className="p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 text-sm leading-snug">
+                    {c.motivo || "Consulta odontológica"}
+                  </p>
+                  <p className="text-slate-600 font-semibold mt-0.5">
+                    {c.pacienteNombreCompleto}
+                  </p>
+                </div>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    c.estado === "CONFIRMADA"
+                      ? "bg-[#B8F2C2] text-[#0D3B2E]"
+                      : c.estado === "EN_ATENCION"
+                        ? "bg-cyan-100 text-cyan-800"
+                        : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {c.estado}
+                </span>
+              </div>
+
+              <div className="space-y-1 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                <div className="flex items-center gap-2 tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {formatHourMinute(c.inicioEn)} – {formatHourMinute(c.finEn)} ({dur} min)
+                  </span>
+                </div>
+                {c.odontologoNombreCompleto && (
+                  <div className="flex items-center gap-2">
+                    <User className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+                    <span className="truncate">{c.odontologoNombreCompleto}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {c.modalidad === "VIRTUAL" ? "Teleconsulta Meet" : c.consultorio || "Consultorio presencial"}
+                  </span>
+                </div>
+                {c.pacienteTelefono && (
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+                    <span>{c.pacienteTelefono}</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+                Clic en la cita para confirmar, atender o reprogramar
+              </p>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* ── TOOLBAR (Matching Image 1 EXACTLY) ────────────────────────────── */}
-        <div className="flex items-center gap-3 px-5 py-3 border-b border-slate-100 shrink-0 overflow-x-auto [&>*]:shrink-0">
+        {/* ── TOOLBAR EDITORIAL CORONYX ────────────────────────────── */}
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-emerald-950/[0.07] bg-[radial-gradient(ellipse_at_top_right,#DCF6EA_0%,#F4FAF7_48%,#FFFFFF_100%)] shrink-0 overflow-x-auto [&>*]:shrink-0">
           {/* View Toggle */}
-          <div data-corovoz="agenda-view-toggle" className="flex bg-slate-100 rounded-lg p-0.5">
+          <div
+            data-corovoz="agenda-view-toggle"
+            className="flex bg-white/90 border border-emerald-950/[0.08] rounded-full p-1 shadow-2xs"
+          >
             {(["week", "day"] as const).map((v) => (
               <button
                 key={v}
                 onClick={() => setView(v)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
                   view === v
-                    ? "bg-white text-slate-800 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-[#B8F2C2] text-[#0D3B2E] shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 {v === "week" ? "Semana" : "Día"}
@@ -1527,11 +1705,12 @@ export default function Agenda() {
           {(role === "ADMIN_CLINICA" || role === "RECEPCIONISTA") && (
             <button
               onClick={() => setShowRequestsModal(true)}
-              className="relative flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+              className="h-9 relative flex items-center gap-1.5 px-3.5 text-xs font-semibold rounded-full border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
             >
-              <span>🔄 Solicitudes</span>
+              <RefreshCw className="w-3.5 h-3.5 text-amber-700" strokeWidth={1.75} />
+              <span>Solicitudes</span>
               {pendingRequests.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold tabular-nums">
                   {pendingRequests.length}
                 </span>
               )}
@@ -1606,11 +1785,40 @@ export default function Agenda() {
 
               setShowModal(true)
             }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-xl transition-all shadow-xs hover:opacity-90 active:scale-98 cursor-pointer"
-            style={{ backgroundColor: "#1E8C82" }}
+            className="h-9 flex items-center gap-1.5 px-4 text-xs font-semibold text-white bg-[#111827] hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
           >
-            <Icon d="M12 4v16m8-8H4" className="w-3.5 h-3.5" />+ Nueva cita
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Nueva cita</span>
           </button>
+        </div>
+
+        {/* Franja de Pulso Operativo */}
+        <div className="px-5 py-2 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="h-7 px-2.5 rounded-full bg-slate-100 text-slate-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <Calendar className="w-3.5 h-3.5 text-[#0B3D3A]" strokeWidth={1.75} />
+              <span>{agendaPulse.total} cita(s) visibles</span>
+            </span>
+            <span className="h-7 px-2.5 rounded-full bg-emerald-50 text-[#0D3B2E] font-semibold inline-flex items-center gap-1.5 tabular-nums">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" strokeWidth={1.75} />
+              <span>{agendaPulse.confirmed} confirmada(s)</span>
+            </span>
+            {agendaPulse.inAttention > 0 && (
+              <span className="h-7 px-2.5 rounded-full bg-cyan-50 text-cyan-900 font-semibold border border-cyan-200 inline-flex items-center gap-1.5 tabular-nums">
+                <Activity className="w-3.5 h-3.5 text-cyan-700" strokeWidth={1.75} />
+                <span>{agendaPulse.inAttention} en sillón</span>
+              </span>
+            )}
+            {agendaPulse.virtual > 0 && (
+              <span className="h-7 px-2.5 rounded-full bg-sky-50 text-sky-800 font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                <Video className="w-3.5 h-3.5 text-sky-600" strokeWidth={1.75} />
+                <span>{agendaPulse.virtual} teleconsulta(s)</span>
+              </span>
+            )}
+          </div>
+          <span className="text-xs font-mono text-slate-500 tabular-nums">
+            Hora Lima: <strong className="text-slate-800">{nowLima.label}</strong>
+          </span>
         </div>
 
         {/* ── CALENDARIO PRINCIPAL ──────────────────────────────────────────── */}
@@ -1738,62 +1946,98 @@ export default function Agenda() {
                         )
                       })}
 
-                      {/* Render Appointment Cards directly on grid (Image 1 Style) */}
-                      {dayCitas.map((c) => {
-                        const { hour: startH, minute: startM } =
-                          getLimaHourMinute(c.inicioEn)
+                      {/* Línea en vivo de hora actual en la columna de Hoy */}
+                      {d.isToday && nowLima.withinRange && (
+                        <div
+                          className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+                          style={{ top: `${nowLima.topPct}%` }}
+                        >
+                          <span className="w-2.5 h-2.5 -ml-1.5 rounded-full bg-rose-500 ring-4 ring-rose-500/20 shrink-0" />
+                          <div className="flex-1 h-[2px] bg-rose-500/80" />
+                          <span className="text-[9px] font-mono font-bold bg-rose-500 text-white px-1.5 py-0.2 rounded-full mr-1 shadow-xs">
+                            {nowLima.label}
+                          </span>
+                        </div>
+                      )}
 
-                        const { hour: endH, minute: endM } = getLimaHourMinute(
-                          c.finEn,
-                        )
-
-                        const duration =
-                          endH * 60 + endM - (startH * 60 + startM) || 45
-
+                      {/* Render Appointment Cards directly on grid (Legible + Overlap-safe + Hover Preview) */}
+                      {layoutDayAppointments(dayCitas).map(({ cita: c, startMin, endMin, col, totalCols }) => {
+                        const duration = Math.max(20, endMin - startMin)
                         const topPct =
-                          ((startH - HOUR_START + startM / 60) / TOTAL_H) * 100
-
-                        const heightPx = (duration / 60) * CELL_H
+                          (((startMin - HOUR_START * 60) / 60) / TOTAL_H) * 100
+                        const heightPx = Math.max((duration / 60) * CELL_H - 4, 38)
 
                         const color = getProcedureColor(c.motivo)
+                        const isSelectedCard = selCita?.id === c.id
+                        const statusDotColor =
+                          c.estado === "CONFIRMADA"
+                            ? "#10b981"
+                            : c.estado === "EN_ATENCION"
+                              ? "#06b6d4"
+                              : c.estado === "FINALIZADA"
+                                ? "#64748b"
+                                : "#f59e0b"
+
+                        const widthPct = 100 / totalCols
+                        const leftPct = col * widthPct
 
                         return (
                           <button
                             key={c.id}
                             type="button"
+                            onMouseEnter={(e) => {
+                              setHoveredPreview({ cita: c, x: e.clientX, y: e.clientY })
+                            }}
+                            onMouseMove={(e) => {
+                              setHoveredPreview({ cita: c, x: e.clientX, y: e.clientY })
+                            }}
+                            onMouseLeave={() => setHoveredPreview(null)}
                             onClick={(e) => {
                               e.stopPropagation()
-
+                              setHoveredPreview(null)
                               setSelCita(c)
                             }}
-                            className="absolute left-1 right-1 rounded-lg overflow-hidden text-left shadow-2xs hover:shadow-md transition-all group z-10 cursor-pointer"
+                            className={`absolute rounded-xl overflow-hidden text-left transition-shadow group z-10 cursor-pointer border bg-white ${
+                              isSelectedCard
+                                ? "ring-2 ring-[#0B3D3A] shadow-md z-20"
+                                : "border-slate-200/90 shadow-2xs hover:shadow-md hover:z-20"
+                            }`}
                             style={{
                               top: `${topPct}%`,
-
-                              height: Math.max(heightPx - 4, 24),
-
-                              backgroundColor: color + "20",
-
-                              borderLeft: `3px solid ${color}`,
+                              height: heightPx,
+                              left: `calc(${leftPct}% + 3px)`,
+                              width: `calc(${widthPct}% - 6px)`,
+                              backgroundColor: color + "14",
+                              borderLeft: `3.5px solid ${color}`,
                             }}
                           >
-                            <div className="px-1.5 py-1 min-w-0">
-                              <div className="flex items-center gap-1">
+                            <div className="px-2 py-1.5 h-full flex flex-col justify-center min-w-0">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: statusDotColor }}
+                                />
                                 <p
-                                  className="text-[10px] font-bold leading-tight truncate flex-1"
+                                  className="text-[11px] font-bold leading-snug truncate flex-1"
                                   style={{ color }}
                                 >
                                   {c.motivo || "Consulta general"}
                                 </p>
                                 {c.modalidad === "VIRTUAL" && (
-                                  <span className="text-[8px] font-bold bg-sky-100 text-sky-700 px-1 py-0.2 rounded shrink-0">
-                                    📹 Meet
+                                  <span className="text-[9px] font-semibold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
+                                    <Video className="w-2.5 h-2.5" strokeWidth={2} />
+                                    <span>Meet</span>
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[9px] text-slate-600 truncate mt-0.5">
-                                {c.pacienteNombreCompleto}
-                              </p>
+                              <div className="flex items-center justify-between gap-1.5 mt-0.5 min-w-0">
+                                <p className="text-[11px] font-medium text-slate-700 leading-tight truncate">
+                                  {c.pacienteNombreCompleto}
+                                </p>
+                                <span className="text-[10px] font-mono tabular-nums text-slate-500 shrink-0">
+                                  {formatHourMinute(c.inicioEn)}
+                                </span>
+                              </div>
                             </div>
                           </button>
                         )

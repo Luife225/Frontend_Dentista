@@ -1,3 +1,11 @@
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  Users,
+  Stethoscope,
+  Plus,
+  Search,
+} from "lucide-react"
 import { useOptionalCoroVoz } from '../contexts/CoroVozContext'
 import { listCharges } from "../services/businessService"
 
@@ -1907,26 +1915,26 @@ function PacienteArchivosTab({
       )}
 
       {/* Header bar */}
-      <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-[24px] bg-[radial-gradient(ellipse_at_top_right,#DCF6EA_0%,#F4FAF7_50%,#FFFFFF_100%)] border border-emerald-950/[0.06]">
         <div>
           <h2
-            className="font-bold text-slate-800 text-base"
+            className="font-bold text-[#0F172A] text-lg tracking-tight"
             style={{ fontFamily: "Outfit" }}
           >
             {isRxMode
-              ? "Radiografías e Imágenes Diagnósticas"
+              ? "Estación de Radiografías e Imágenes IA"
               : "Documentos y Consentimientos"}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {isRxMode
-              ? "Radiografías panorámicas, periapicales y fotografías clínicas con control de visibilidad"
+              ? "Estudios panorámicos y periapicales con visor PACS, detección YOLOv8n y sincronización al Odontograma 3D"
               : "Consentimientos informados, recetas médicas, informes e indicaciones clínicas del paciente"}
           </p>
         </div>
 
         <button
           onClick={() => setShowUploadModal(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2 bg-[#111827] hover:bg-slate-800 text-white rounded-full text-xs font-semibold shadow-sm transition-all cursor-pointer"
         >
           <Icon d="M12 4v16m8-8H4" className="w-4 h-4" />
           {isRxMode ? "Subir Radiografía" : "Subir Documento"}
@@ -2007,25 +2015,25 @@ function PacienteArchivosTab({
               return (
                 <div
                   key={att.id}
-                  className="bg-white rounded-2xl border border-slate-100 p-4 hover:shadow-md transition-all flex flex-col justify-between space-y-3 group"
+                  className="bg-white rounded-[24px] border border-emerald-950/[0.06] p-4 shadow-[0_10px_28px_-18px_rgba(11,61,58,0.16)] hover:shadow-[0_16px_36px_-18px_rgba(11,61,58,0.22)] transition-all flex flex-col justify-between space-y-3 group"
                 >
                   <div>
                     {/* Visual Card Header */}
-                    <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800">
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#F4FAF7] text-[#0D3B2E] border border-emerald-900/10">
                           {att.tipoArchivo}
                         </span>
                         {att.iaNombreModelo && (
                           <span
-                            className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                               att.iaEstadoRevision === "CORREGIDO"
                                 ? "bg-purple-50 text-purple-700 border-purple-200"
                                 : att.iaEstadoRevision === "ACEPTADO"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-[#B8F2C2] text-[#0D3B2E] border-emerald-300/60"
                                 : att.iaEstadoRevision === "RECHAZADO"
                                 ? "bg-slate-100 text-slate-600 border-slate-300"
-                                : "bg-amber-50 text-amber-700 border-amber-200 animate-pulse"
+                                : "bg-amber-50 text-amber-800 border-amber-200 animate-pulse"
                             }`}
                           >
                             🤖 IA: {att.iaEstadoRevision || "Analizado"}
@@ -2033,9 +2041,9 @@ function PacienteArchivosTab({
                         )}
                       </div>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
                           att.esVisiblePaciente
-                            ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                            ? "bg-[#E7F9EC] text-[#0D3B2E]"
                             : "bg-slate-100 text-slate-500"
                         }`}
                       >
@@ -2043,22 +2051,27 @@ function PacienteArchivosTab({
                       </span>
                     </div>
 
-                    {/* Preview Thumbnail Box */}
+                    {/* Preview PACS Box */}
                     <div
                       onClick={() => setViewerAttachment(att)}
-                      className="w-full h-36 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center cursor-pointer relative group-hover:ring-2 group-hover:ring-cyan-500/50 transition-all"
+                      data-corovoz="paciente-btn-open-pacs"
+                      role="button"
+                      tabIndex={0}
+                      className="w-full h-36 bg-[radial-gradient(circle_at_center,#14232E_0%,#090F14_100%)] rounded-2xl overflow-hidden flex items-center justify-center cursor-pointer relative group-hover:ring-2 group-hover:ring-[#B8F2C2] transition-all"
                     >
-                      <div className="text-center p-3 text-white/50 space-y-1">
-                        <Icon
-                          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                          className="w-8 h-8 mx-auto text-cyan-400/80"
-                        />
-                        <p className="text-xs font-semibold text-slate-200 truncate max-w-[200px]">
+                      <div className="text-center p-3 text-white/60 space-y-1.5">
+                        <div className="w-10 h-10 rounded-2xl bg-[#B8F2C2]/12 border border-[#B8F2C2]/25 flex items-center justify-center mx-auto">
+                          <Icon
+                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                            className="w-5 h-5 text-[#B8F2C2]"
+                          />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-100 truncate max-w-[210px]">
                           {att.nombreOriginal}
                         </p>
-                        <p className="text-[10px] text-cyan-300 font-medium">
-                          Hacer clic para abrir visor
-                        </p>
+                        <span className="inline-block text-[10px] font-bold text-[#0D3B2E] bg-[#B8F2C2] px-2.5 py-0.5 rounded-full">
+                          Abrir Estación PACS
+                        </span>
                       </div>
                     </div>
 
@@ -2533,6 +2546,7 @@ function PatientDetail({
           )}
 
           <button
+            data-corovoz="paciente-btn-agendar"
             onClick={() => setModal("cita")}
             className="flex items-center gap-1.5 px-3.5 py-1.5 bg-cyan-600 text-white rounded-xl text-xs font-semibold hover:bg-cyan-500 transition-colors shadow-sm cursor-pointer"
           >
@@ -2581,6 +2595,7 @@ function PatientDetail({
             {tabs.map((t) => (
               <button
                 key={t.id}
+                data-corovoz={`paciente-tab-${t.id}`}
                 onClick={() => setTab(t.id)}
                 className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
                   tab === t.id
@@ -2801,6 +2816,26 @@ export default function PacientePerfil() {
   const [viewMode, setViewMode] = useState<"crm" | "ficha">(() =>
     urlPatientId || urlAtender ? "ficha" : "crm",
   )
+
+  const [patientsPanelCollapsed, setPatientsPanelCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("coronyx_patients_panel_collapsed") === "true"
+    } catch {
+      return false
+    }
+  })
+
+  const togglePatientsPanel = () => {
+    setPatientsPanelCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem("coronyx_patients_panel_collapsed", String(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   const [isSaving, setIsSaving] = useState(false)
 
@@ -3222,37 +3257,40 @@ export default function PacientePerfil() {
 
       {/* Barra superior de conmutación: Directorio CRM vs Ficha e Historia Clínica */}
       <div className="bg-white border-b border-slate-200/80 px-5 py-2.5 flex items-center justify-between gap-3 shrink-0">
-        <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl">
+        <div className="inline-flex items-center bg-slate-100 p-1 rounded-full">
           <button
             type="button"
             onClick={() => setViewMode("crm")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`h-8 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               viewMode === "crm"
-                ? "bg-white text-indigo-700 shadow-2xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-[#0B3D3A] shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <span>👥 Directorio de Pacientes (Historial y Contacto)</span>
+            <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Directorio de Pacientes</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode("ficha")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`h-8 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               viewMode === "ficha"
-                ? "bg-white text-cyan-700 shadow-2xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-[#0B3D3A] shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <span>🩺 Ficha e Historia Clínica</span>
+            <Stethoscope className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Ficha e Historia Clínica</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => setShowNewModal(true)}
-          className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
+          className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         >
-          + Agregar paciente
+          <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+          <span>Agregar paciente</span>
         </button>
       </div>
 
@@ -3271,40 +3309,61 @@ export default function PacientePerfil() {
         </div>
       ) : (
       <div className="flex flex-1 min-h-0 flex-col lg:flex-row">
-      {/* Sidebar de Pacientes */}
-      <aside className="w-full max-h-64 shrink-0 flex flex-col border-r border-slate-200 bg-white lg:w-56 lg:max-h-none xl:w-64">
-        {/* Status header */}
-        <div className="px-3 pt-2.5 pb-1 flex items-center justify-between border-b border-slate-50">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Pacientes
-          </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            En línea
-          </span>
+      {/* Sidebar de Pacientes Colapsable (estilo Sidebar principal CORONYX) */}
+      <aside
+        className={`shrink-0 flex flex-col border-r border-slate-200 bg-white transition-all duration-200 ${
+          patientsPanelCollapsed
+            ? "w-full lg:w-14"
+            : "w-full max-h-64 lg:w-60 lg:max-h-none xl:w-64"
+        }`}
+      >
+        {/* Status header + Botón Colapsar/Expandir */}
+        <div
+          className={`px-3 py-2.5 flex items-center border-b border-slate-100 ${
+            patientsPanelCollapsed ? "justify-center" : "justify-between gap-2"
+          }`}
+        >
+          {!patientsPanelCollapsed && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Pacientes
+              </span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0D3B2E] bg-[#B8F2C2]/60 px-2 py-0.5 rounded-full tabular-nums">
+                {visible.length}
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={togglePatientsPanel}
+            className="h-7 w-7 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            title={
+              patientsPanelCollapsed
+                ? "Expandir lista de pacientes"
+                : "Ocultar lista de pacientes para ampliar espacio"
+            }
+          >
+            {patientsPanelCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.75} />
+            )}
+          </button>
         </div>
 
-        {/* Buscador y Filtros */}
+        {/* Buscador y Filtros (solo cuando está expandido) */}
+        {!patientsPanelCollapsed && (
         <div className="p-3 border-b border-slate-100 space-y-2">
           <div className="relative">
-            <svg
+            <Search
               className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
+              strokeWidth={1.75}
+            />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre o documento..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B8F2C2]"
             />
           </div>
           <div className="flex gap-1">
@@ -3316,10 +3375,10 @@ export default function PacientePerfil() {
               <button
                 key={v}
                 onClick={() => setFilter(v)}
-                className={`flex-1 py-1 text-[10px] font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`flex-1 h-7 text-[11px] font-semibold rounded-full transition-colors cursor-pointer ${
                   filter === v
-                    ? "bg-cyan-600 text-white"
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    ? "bg-[#0B3D3A] text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
                 {l}
@@ -3327,100 +3386,125 @@ export default function PacientePerfil() {
             ))}
           </div>
         </div>
+        )}
 
         {/* Botón de nuevo paciente */}
         <button
           onClick={() => setShowNewModal(true)}
-          className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-100 text-xs font-semibold text-cyan-600 hover:bg-cyan-50 transition-colors cursor-pointer"
+          title="Nuevo paciente"
+          className={`flex items-center gap-2 py-2.5 border-b border-slate-100 text-xs font-semibold text-[#0B3D3A] hover:bg-emerald-50/70 transition-colors cursor-pointer ${
+            patientsPanelCollapsed ? "justify-center px-2" : "px-4"
+          }`}
         >
-          <Icon d="M12 4v16m8-8H4" className="w-3.5 h-3.5" />+ Nuevo paciente
+          <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+          {!patientsPanelCollapsed && <span>Nuevo paciente</span>}
         </button>
 
         {/* Lista de pacientes / Loading / Error / Empty */}
         <div className="flex-1 overflow-y-auto">
           {isLoading ? (
-            <div className="p-6 text-center space-y-2">
+            <div className="p-4 text-center space-y-2">
               <Icon
                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                className="w-5 h-5 text-cyan-600 animate-spin mx-auto"
+                className="w-4 h-4 text-[#0B3D3A] animate-spin mx-auto"
               />
-              <p className="text-[11px] text-slate-400">
-                Cargando pacientes...
-              </p>
+              {!patientsPanelCollapsed && (
+                <p className="text-[11px] text-slate-500">Cargando pacientes...</p>
+              )}
             </div>
           ) : fetchError ? (
             <div className="p-4 text-center space-y-2">
-              <p className="text-xs text-rose-600 font-semibold">
-                Error al cargar pacientes
-              </p>
-              <button
-                onClick={loadPatients}
-                className="px-3 py-1 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-500"
-              >
-                Reintentar
-              </button>
+              {!patientsPanelCollapsed && (
+                <>
+                  <p className="text-xs text-rose-600 font-semibold">Error al cargar pacientes</p>
+                  <button
+                    onClick={loadPatients}
+                    className="h-7 px-3 bg-rose-600 text-white text-xs font-semibold rounded-full hover:bg-rose-500"
+                  >
+                    Reintentar
+                  </button>
+                </>
+              )}
             </div>
           ) : visible.length === 0 ? (
-            <div className="p-6 text-center space-y-1">
-              <p className="text-xs font-semibold text-slate-600">
-                No hay pacientes
-              </p>
-              <p className="text-[11px] text-slate-400">
-                No se encontraron registros coincidentes.
-              </p>
-            </div>
+            !patientsPanelCollapsed && (
+              <div className="p-6 text-center space-y-1">
+                <p className="text-xs font-semibold text-slate-600">No hay pacientes</p>
+                <p className="text-[11px] text-slate-500">No se encontraron registros coincidentes.</p>
+              </div>
+            )
           ) : (
-            visible.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => selectPatient(p.id)}
-                className={`w-full text-left px-4 py-3 border-b border-slate-50 transition-all flex items-center gap-2.5 cursor-pointer ${
-                  selId === p.id
-                    ? "bg-cyan-50 border-l-2 border-l-cyan-500"
-                    : "hover:bg-slate-50"
-                }`}
-              >
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-cyan-700 flex items-center justify-center text-white text-xs font-bold shrink-0 relative">
-                  {p.name
-                    .split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)}
-                  <span
-                    className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border border-white rounded-full"
-                    title="En línea"
-                  ></span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1">
-                    <p
-                      className={`text-xs font-semibold truncate ${
-                        selId === p.id ? "text-cyan-700" : "text-slate-700"
-                      }`}
-                    >
-                      {p.name}
-                    </p>
-                    {p.status === "archived" && (
-                      <span className="text-[9px] bg-rose-100 text-rose-700 font-bold px-1 rounded shrink-0">
-                        Archivado
-                      </span>
+            visible.map((p) => {
+              const initials = p.name
+                .split(" ")
+                .map((n) => n[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()
+              const isSelected = selId === p.id
+
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => selectPatient(p.id)}
+                  title={`${p.name} · ${p.doc || "Sin doc."}`}
+                  className={`w-full text-left py-2.5 border-b border-slate-50 transition-colors flex items-center cursor-pointer ${
+                    patientsPanelCollapsed ? "justify-center px-2" : "px-3.5 gap-2.5"
+                  } ${
+                    isSelected
+                      ? "bg-emerald-50/80 border-l-2 border-l-[#0B3D3A]"
+                      : "hover:bg-slate-50"
+                  }`}
+                >
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 relative ${
+                      isSelected
+                        ? "bg-[#0B3D3A] text-[#B8F2C2]"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {initials}
+                    {p.status !== "archived" && (
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"
+                        title="Activo"
+                      />
                     )}
                   </div>
-                  <p className="text-[10px] text-slate-400 truncate">
-                    {p.doc} · {calcAge(p.dob)} años · {p.city}
-                  </p>
-                </div>
-              </button>
-            ))
+                  {!patientsPanelCollapsed && (
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1">
+                        <p
+                          className={`text-xs font-semibold truncate ${
+                            isSelected ? "text-[#0B3D3A]" : "text-slate-800"
+                          }`}
+                        >
+                          {p.name}
+                        </p>
+                        {p.status === "archived" && (
+                          <span className="text-[10px] bg-rose-100 text-rose-700 font-semibold px-1.5 rounded-full shrink-0">
+                            Archivado
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 truncate tabular-nums">
+                        {p.doc} · {calcAge(p.dob)} años
+                      </p>
+                    </div>
+                  )}
+                </button>
+              )
+            })
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-slate-100">
-          <p className="text-[10px] text-slate-400">
-            {visible.length} de {patients.length} pacientes ·{" "}
-            {isOdontologo ? "Ficha clínica" : "Ficha administrativa"}
-          </p>
-        </div>
+        {!patientsPanelCollapsed && (
+          <div className="px-3.5 py-2 border-t border-slate-100">
+            <p className="text-[11px] text-slate-500 tabular-nums">
+              {visible.length} de {patients.length} pacientes
+            </p>
+          </div>
+        )}
       </aside>
 
       {/* Detalle del paciente seleccionado */}

@@ -59,12 +59,23 @@ export function captureScreenSnapshot(route: string): ScreenSnapshot {
 
   const controls: ScreenControlItem[] = []
   let autoIndex = 0
-  const candidates = document.querySelectorAll<HTMLElement>(
-    '[data-dashboard-sidebar] button, .corovoz-page button, .corovoz-page [role="tab"], .corovoz-page select, .corovoz-page input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"])',
+  const seenElements = new Set<HTMLElement>()
+  const explicit = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-corovoz]')
   )
+  const generic = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[data-dashboard-sidebar] button, .corovoz-page button, .corovoz-page [role="tab"], .corovoz-page select, .corovoz-page input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]), [role="dialog"] button, [role="dialog"] select, [role="dialog"] input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"])',
+    )
+  )
+  const candidates = [...explicit, ...generic].filter((el) => {
+    if (seenElements.has(el)) return false
+    seenElements.add(el)
+    return true
+  })
 
   for (const el of candidates) {
-    if (controls.length >= 42) break
+    if (controls.length >= 48) break
     if (el.closest('.corovoz-dock')) continue
     if (!isVisible(el)) continue
 
@@ -119,7 +130,9 @@ export function fillDomControlValue(targetId: string, value: string): boolean {
   const input =
     el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA'
       ? (el as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)
-      : el.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
+      : (targetId === 'appt-field-patient' || targetId === 'appt-field-doctor' || targetId === 'appt-field-time'
+          ? el.querySelector<HTMLSelectElement>('select') || el.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
+          : el.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea'))
   if (!input) return false
 
   const proto =

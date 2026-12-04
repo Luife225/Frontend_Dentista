@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -119,6 +119,40 @@ body {
 }
 .pulse-ring {
   animation: pulse-ring 1.4s ease-out infinite;
+}
+
+/* Luxury Login studio animations */
+@keyframes coronyxFloat3D {
+  0%, 100% { transform: translate3d(0, 0px, 0) scale(1) rotate(-0.6deg); }
+  50% { transform: translate3d(0, -12px, 0) scale(1.025) rotate(0.8deg); }
+}
+@keyframes coronyxShimmerSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  20% { opacity: 0.55; }
+  55% { transform: translateX(180%) skewX(-22deg); opacity: 0; }
+  100% { transform: translateX(180%) skewX(-22deg); opacity: 0; }
+}
+@keyframes coronyxAuraPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.45; }
+  50% { transform: scale(1.08); opacity: 0.82; }
+}
+@keyframes coronyxMoteDrift {
+  0% { transform: translate3d(0, 18px, 0) scale(0.7); opacity: 0; }
+  30% { opacity: 0.75; }
+  75% { opacity: 0.55; }
+  100% { transform: translate3d(10px, -42px, 0) scale(1.1); opacity: 0; }
+}
+.coronyx-float-3d {
+  animation: coronyxFloat3D 5.8s ease-in-out infinite;
+}
+.coronyx-shimmer-sweep {
+  animation: coronyxShimmerSweep 4.8s ease-in-out infinite;
+}
+.coronyx-aura-pulse {
+  animation: coronyxAuraPulse 4.6s ease-in-out infinite;
+}
+.coronyx-mote-drift {
+  animation: coronyxMoteDrift 6.5s ease-in-out infinite;
 }
 
 /* Wave bars */

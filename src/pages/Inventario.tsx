@@ -1,4 +1,15 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import {
+  RefreshCw,
+  FileSpreadsheet,
+  Plus,
+  Package,
+  AlertTriangle,
+  Layers,
+  Coins,
+  Check,
+  X,
+} from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
 import {
   listItems,
@@ -129,6 +140,17 @@ export default function Inventario() {
     const isLow = i.activo && stockCerrado <= i.stockMinimo
     return textMatch && (!onlyLow || isLow)
   })
+
+  const stockStats = useMemo(() => {
+    const active = items.filter((i) => i.activo)
+    const critical = active.filter((i) => (i.stockCerrado ?? i.stock) <= i.stockMinimo).length
+    const inUse = active.reduce((acc, i) => acc + Number(i.stockEnUso ?? 0), 0)
+    const totalValue = active.reduce(
+      (acc, i) => acc + Number(i.stockCerrado ?? i.stock) * Number(i.costoUnitario ?? 0),
+      0,
+    )
+    return { total: items.length, active: active.length, critical, inUse, totalValue }
+  }, [items])
 
   const replace = (item: InventoryItem) =>
     setItems((is) =>
@@ -262,50 +284,146 @@ export default function Inventario() {
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-5 max-w-7xl mx-auto">
-      <div className="flex flex-wrap justify-between items-center gap-3">
+    <div className="p-5 space-y-5 max-w-7xl mx-auto">
+      <div className="flex flex-wrap justify-between items-end gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Inventario Clínico</h1>
-          <p className="text-sm text-slate-500">
-            Control de insumos por presentación (Unidad, Caja, Envase) y estados (Cerrado/Disponible, En uso).
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#B8F2C2] text-[#0D3B2E]">
+            Control de Insumos Clínicos
+          </span>
+          <h1 className="text-2xl font-bold text-slate-900 mt-1.5" style={{ fontFamily: "Outfit" }}>
+            Inventario Clínico
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Control de insumos por presentación (Unidad, Caja, Envase) y estados (Disponible, En uso).
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button disabled={loading || busy} className={buttonSecondary} onClick={load}>
-            ↻ Actualizar
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            disabled={loading || busy}
+            className="h-9 px-3.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            onClick={load}
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+            <span>Actualizar</span>
           </button>
           <button
-            className={buttonSecondary}
+            className="h-9 px-3.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             onClick={() => {
               setCatalogStep("input")
               setShowCatalogModal(true)
             }}
           >
-            📋 Importar catálogo
+            <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" strokeWidth={1.75} />
+            <span>Importar catálogo</span>
           </button>
           <button
-            className={button}
+            className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             onClick={() => {
               setEditing(null)
               setForm(blank())
               setShowForm(true)
             }}
           >
-            + Agregar insumo
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Agregar insumo</span>
           </button>
         </div>
       </div>
 
+      {/* Semáforo KPI de Stock */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-start justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Insumos activos</p>
+            <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: "Outfit" }}>
+              {stockStats.active}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">de {stockStats.total} registrados</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+            <Package className="w-4 h-4" strokeWidth={1.75} />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setOnlyLow((v) => !v)}
+          className={`text-left rounded-2xl border p-4 flex items-start justify-between transition-colors cursor-pointer ${
+            onlyLow
+              ? "bg-amber-50 border-amber-300"
+              : "bg-white border-slate-200/80 hover:border-amber-300"
+          }`}
+        >
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Stock crítico</p>
+            <p
+              className={`text-2xl font-bold mt-1 tabular-nums ${
+                stockStats.critical > 0 ? "text-amber-700" : "text-emerald-700"
+              }`}
+              style={{ fontFamily: "Outfit" }}
+            >
+              {stockStats.critical}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {onlyLow ? "Filtro activo (clic quitar)" : "Clic para filtrar críticos"}
+            </p>
+          </div>
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              stockStats.critical > 0 ? "bg-amber-100 text-amber-700" : "bg-emerald-50 text-emerald-700"
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4" strokeWidth={1.75} />
+          </div>
+        </button>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-start justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Unidades en uso</p>
+            <p className="text-2xl font-bold text-[#0B3D3A] mt-1 tabular-nums" style={{ fontFamily: "Outfit" }}>
+              {stockStats.inUse}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">Abiertos en sillón</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0B3D3A] flex items-center justify-center">
+            <Layers className="w-4 h-4" strokeWidth={1.75} />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-start justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Valorizado stock</p>
+            <p className="text-2xl font-bold text-slate-900 mt-1 font-mono tabular-nums" style={{ fontFamily: "Outfit" }}>
+              S/ {stockStats.totalValue.toFixed(2)}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">Stock disponible cerrado</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+            <Coins className="w-4 h-4" strokeWidth={1.75} />
+          </div>
+        </div>
+      </div>
+
       {error && (
-        <p role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-sm flex items-center justify-between">
-          <span>⚠ {error}</span>
-          <button onClick={() => setError("")} className="text-xs font-bold text-rose-500 hover:text-rose-700">✕</button>
+        <p role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            {error}
+          </span>
+          <button onClick={() => setError("")} className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer">
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
+          </button>
         </p>
       )}
       {notice && (
-        <p role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl text-sm flex items-center justify-between">
-          <span>✓ {notice}</span>
-          <button onClick={() => setNotice("")} className="text-xs font-bold text-emerald-600 hover:text-emerald-800">✕</button>
+        <p role="status" className="bg-emerald-50 border border-emerald-200 text-[#0D3B2E] p-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-700 shrink-0" strokeWidth={2} />
+            {notice}
+          </span>
+          <button onClick={() => setNotice("")} className="p-1 text-emerald-700 hover:text-emerald-900 cursor-pointer">
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
+          </button>
         </p>
       )}
 
@@ -859,11 +977,11 @@ export default function Inventario() {
             </div>
 
             {current.contenidoDescriptivo && (
-              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                📦 <strong>Contenido de empaque:</strong> {current.contenidoDescriptivo}
+              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
+                <strong>Contenido de empaque:</strong> {current.contenidoDescriptivo}
                 {(current.stockEnUso ?? 0) > 0 && (
-                  <span className="text-cyan-700 block mt-0.5">
-                    ℹ Las unidades en uso se consideran con contenido restante desconocido sin inventar piezas ficticias.
+                  <span className="text-[#0B3D3A] block mt-0.5">
+                    Las unidades en uso se consideran con contenido restante desconocido sin inventar piezas ficticias.
                   </span>
                 )}
               </p>
@@ -1091,7 +1209,7 @@ export default function Inventario() {
         ) : (
           <div className="bg-slate-50 border border-slate-200 border-dashed rounded-2xl p-8 flex items-center justify-center text-center">
             <p className="text-sm text-slate-500">
-              👈 Selecciona un insumo de la lista para ver sus estados de existencias (cerrados y en uso) o registrar movimientos.
+              Selecciona un insumo de la lista para ver sus estados de existencias (cerrados y en uso) o registrar movimientos.
             </p>
           </div>
         )}

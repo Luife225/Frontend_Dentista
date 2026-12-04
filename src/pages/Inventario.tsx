@@ -977,11 +977,11 @@ export default function Inventario() {
             </div>
 
             {current.contenidoDescriptivo && (
-              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                📦 <strong>Contenido de empaque:</strong> {current.contenidoDescriptivo}
+              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
+                <strong>Contenido de empaque:</strong> {current.contenidoDescriptivo}
                 {(current.stockEnUso ?? 0) > 0 && (
-                  <span className="text-cyan-700 block mt-0.5">
-                    ℹ Las unidades en uso se consideran con contenido restante desconocido sin inventar piezas ficticias.
+                  <span className="text-[#0B3D3A] block mt-0.5">
+                    Las unidades en uso se consideran con contenido restante desconocido sin inventar piezas ficticias.
                   </span>
                 )}
               </p>
@@ -1209,7 +1209,7 @@ export default function Inventario() {
         ) : (
           <div className="bg-slate-50 border border-slate-200 border-dashed rounded-2xl p-8 flex items-center justify-center text-center">
             <p className="text-sm text-slate-500">
-              👈 Selecciona un insumo de la lista para ver sus estados de existencias (cerrados y en uso) o registrar movimientos.
+              Selecciona un insumo de la lista para ver sus estados de existencias (cerrados y en uso) o registrar movimientos.
             </p>
           </div>
         )}

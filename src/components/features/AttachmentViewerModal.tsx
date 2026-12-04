@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Send,
   AlertTriangle,
+  Cpu,
+  Trash2,
 } from 'lucide-react'
 import {
   AttachmentDto,
@@ -1010,7 +1012,7 @@ export default function AttachmentViewerModal({
               <div className="p-3.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
                 <div>
                   <h4 className="font-bold text-xs text-cyan-400 flex items-center gap-1.5" style={{ fontFamily: 'Outfit' }}>
-                    <span>🧠</span>
+                    <Cpu className="w-3.5 h-3.5 text-[#B8F2C2]" strokeWidth={1.75} />
                     Detección Asistida de Caries por IA
                   </h4>
                   <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
@@ -1206,7 +1208,7 @@ export default function AttachmentViewerModal({
                                 className="text-[10px] text-rose-400 hover:text-rose-300 px-1 cursor-pointer"
                                 title="Eliminar hallazgo manual"
                               >
-                                🗑
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                               </button>
                             )}
                           </div>
@@ -1215,7 +1217,7 @@ export default function AttachmentViewerModal({
                         {/* Selector rápido de Pieza FDI para el Odontograma */}
                         <div className="flex items-center gap-1.5 mb-2 bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
                           <span className="text-[10px] text-slate-400 shrink-0">
-                            {toothInfo.isPersisted ? '🦷 Pieza:' : '🦷 Sugerida:'}
+                            {toothInfo.isPersisted ? 'Pieza:' : 'Sugerida:'}
                           </span>
                           <select
                             value={toothInfo.fdi}

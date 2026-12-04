@@ -1,5 +1,16 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
+  Smartphone,
+  Settings,
+  Zap,
+  Calendar,
+  Clock,
+  Gift,
+  CreditCard,
+  Star,
+  Send,
+} from 'lucide-react'
+import {
   fetchAutomationStatus,
   fetchAutomationConfig,
   saveAutomationPilotConfig,
@@ -92,7 +103,7 @@ export default function AutomationPilotPanel() {
       if (okParts.length > 0) {
         setFeedback({
           type: 'ok',
-          text: `🚀 ¡Éxito sin clics! ${okParts.join(' · ')}`,
+          text: `Envío automático completado: ${okParts.join(' · ')}`,
         })
       } else {
         setFeedback({
@@ -216,8 +227,8 @@ export default function AutomationPilotPanel() {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl shadow-2xs">
-                  📱
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-[#0B3D3A] border border-emerald-200 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5" strokeWidth={1.75} />
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base" style={{ fontFamily: 'Outfit' }}>
@@ -239,10 +250,10 @@ export default function AutomationPilotPanel() {
                 }`}
               >
                 {wppBridge?.connected
-                  ? '🟢 Conectado'
+                  ? 'Conectado'
                   : wppBridge?.serviceOnline
-                    ? '🟡 Esperando escaneo QR'
-                    : '⚪ Microservicio apagado'}
+                    ? 'Esperando escaneo QR'
+                    : 'Microservicio apagado'}
               </span>
             </div>
 
@@ -357,7 +368,14 @@ export default function AutomationPilotPanel() {
                     : 'bg-amber-50 text-amber-700 border-amber-200'
                 }`}
               >
-                {status?.smtpConfigured ? '🟢 SMTP Listo' : '⚙️ Configurar Gmail'}
+                {status?.smtpConfigured ? (
+                  'SMTP Listo'
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Settings className="w-3 h-3" strokeWidth={1.75} />
+                    <span>Configurar Gmail</span>
+                  </span>
+                )}
               </span>
             </div>
 
@@ -471,42 +489,43 @@ export default function AutomationPilotPanel() {
               {[
                 {
                   key: 'autoConfirmarNuevaCita' as const,
-                  icon: '⚡',
+                  Icon: Zap,
                   title: 'Confirmación al agendar nueva cita',
                   desc: 'Detecta citas recién creadas y envía confirmación automática.',
                 },
                 {
                   key: 'autoRecordatorio24h' as const,
-                  icon: '📅',
+                  Icon: Calendar,
                   title: 'Recordatorio 24 horas antes',
                   desc: 'Envía el mensaje personalizado + calendario un día antes.',
                 },
                 {
                   key: 'autoRecordatorio2h' as const,
-                  icon: '⏰',
+                  Icon: Clock,
                   title: 'Aviso preventivo 2 horas antes',
                   desc: 'Alerta breve para evitar inasistencias de último minuto.',
                 },
                 {
                   key: 'autoFelizCumpleanos' as const,
-                  icon: '🎂',
+                  Icon: Gift,
                   title: 'Saludo de Feliz Cumpleaños + Cupón',
                   desc: 'Detecta la fecha de nacimiento real y envía su regalo anual.',
                 },
                 {
                   key: 'autoPagosPendientes' as const,
-                  icon: '💳',
+                  Icon: CreditCard,
                   title: 'Recordatorio de Pagos / Saldos en Caja',
                   desc: 'Envía estado de cuenta cordial a pacientes con saldo activo.',
                 },
                 {
                   key: 'autoClienteFielVip' as const,
-                  icon: '⭐',
+                  Icon: Star,
                   title: 'Recompensa automática Cliente Fiel VIP',
                   desc: 'Premia automáticamente a pacientes con 3 o más visitas.',
                 },
               ].map((rule) => {
                 const active = Boolean(config[rule.key])
+                const RuleIcon = rule.Icon
                 return (
                   <div
                     key={rule.key}
@@ -514,10 +533,12 @@ export default function AutomationPilotPanel() {
                     className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-150 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-lg shrink-0">{rule.icon}</span>
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 text-[#0B3D3A] flex items-center justify-center shrink-0">
+                        <RuleIcon className="w-4 h-4" strokeWidth={1.75} />
+                      </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800 truncate">{rule.title}</p>
-                        <p className="text-[11px] text-slate-400 truncate">{rule.desc}</p>
+                        <p className="text-xs font-semibold text-slate-800 truncate">{rule.title}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{rule.desc}</p>
                       </div>
                     </div>
                     <span
@@ -546,8 +567,9 @@ export default function AutomationPilotPanel() {
             className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4"
           >
             <div>
-              <h3 className="font-bold text-slate-900 text-base" style={{ fontFamily: 'Outfit' }}>
-                🚀 Prueba en vivo Cero-Clics (Directo a tu celular y correo)
+              <h3 className="font-bold text-slate-900 text-base inline-flex items-center gap-2" style={{ fontFamily: 'Outfit' }}>
+                <Send className="w-4 h-4 text-[#0B3D3A]" strokeWidth={1.75} />
+                <span>Prueba en vivo Cero-Clics (Directo a tu celular y correo)</span>
               </h3>
               <p className="text-xs text-slate-500">
                 Comprueba frente al jurado cómo el mensaje llega solo a tu teléfono sin abrir ninguna ventana de WhatsApp Web.

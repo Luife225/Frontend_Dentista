@@ -545,6 +545,7 @@ export default function AttachmentViewerModal({
             {isDentistOrAdmin && isImage && (
               <>
                 <button
+                  data-corovoz="pacs-btn-manual"
                   onClick={() => {
                     setIsDrawingMode((prev) => {
                       const next = !prev
@@ -571,6 +572,7 @@ export default function AttachmentViewerModal({
                 </button>
                 {!hasMlAnalysis ? (
                   <button
+                    data-corovoz="pacs-btn-analyze-ml"
                     onClick={() => handleRunMl(0.25)}
                     disabled={isAnalyzingMl || loading}
                     className="h-8 flex items-center gap-1.5 px-3.5 bg-[#B8F2C2] hover:bg-[#a3ebb0] text-[#0D3B2E] rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"

@@ -564,8 +564,126 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
   // Closing stops classic dictation; an active guided call stays alive so the user can watch the full screen until hanging up.
   useEffect(() => { if (!expanded) { clearVisualFeedback(); cancelRequest(); speech.stop(); liveDictation.stop() } }, [expanded, speech.stop, liveDictation.stop])
 
+  // Draggable floating CoroVoz dock anchored by bottom/right (matches native CSS so expanded bubble grows cleanly upwards/left)
+  const dockRef = useRef<HTMLElement | null>(null)
+  const [dragPos, setDragPos] = useState<{ right: number; bottom: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStateRef = useRef<{
+    active: boolean
+    moved: boolean
+    startX: number
+    startY: number
+    origRight: number
+    origBottom: number
+  }>({ active: false, moved: false, startX: 0, startY: 0, origRight: 18, origBottom: 14 })
+  const suppressClickRef = useRef(false)
+
+  const clampBottomRight = (right: number, bottom: number) => {
+    const el = dockRef.current
+    const w = el ? el.offsetWidth : 90
+    const h = el ? el.offsetHeight : 90
+    const margin = 14
+    const maxRight = Math.max(margin, window.innerWidth - w - margin)
+    const maxBottom = Math.max(margin, window.innerHeight - h - margin)
+    return {
+      right: Math.min(Math.max(margin, right), maxRight),
+      bottom: Math.min(Math.max(margin, bottom), maxBottom),
+    }
+  }
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current
+      if (!ds.active) return
+      const dx = e.clientX - ds.startX
+      const dy = e.clientY - ds.startY
+      if (!ds.moved && Math.hypot(dx, dy) > 5) {
+        ds.moved = true
+        setIsDragging(true)
+      }
+      if (ds.moved) {
+        setDragPos(clampBottomRight(ds.origRight - dx, ds.origBottom - dy))
+      }
+    }
+
+    const onPointerUp = () => {
+      const ds = dragStateRef.current
+      if (!ds.active) return
+      ds.active = false
+      if (ds.moved) {
+        suppressClickRef.current = true
+        window.setTimeout(() => {
+          suppressClickRef.current = false
+        }, 120)
+      }
+      setIsDragging(false)
+    }
+
+    const onResize = () => {
+      setDragPos((prev) => (prev ? clampBottomRight(prev.right, prev.bottom) : null))
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+
+  // Re-clamp smoothly whenever CoroVoz expands/minimizes so the form never overflows off-screen
+  useEffect(() => {
+    if (!dragPos) return
+    const raf = window.requestAnimationFrame(() => {
+      setDragPos((prev) => (prev ? clampBottomRight(prev.right, prev.bottom) : null))
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [expanded])
+
+  function handleMascotPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return
+    const el = dockRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origRight: window.innerWidth - rect.right,
+      origBottom: window.innerHeight - rect.bottom,
+    }
+  }
+
+  function handleMascotClick() {
+    if (suppressClickRef.current) return
+    if (expanded) minimize()
+    else onOpen?.()
+  }
+
   return (
-    <aside aria-label="CoroVoz" className={`corovoz-dock ${expanded ? 'is-expanded' : 'is-minimized'} ${isWide ? 'is-wide' : ''}`} data-state={state} onKeyDown={event => { if (event.key === 'Escape') minimize() }}>
+    <aside
+      ref={dockRef}
+      aria-label="CoroVoz"
+      className={`corovoz-dock ${expanded ? 'is-expanded' : 'is-minimized'} ${isWide ? 'is-wide' : ''}`}
+      data-state={state}
+      style={
+        dragPos
+          ? {
+              right: `${dragPos.right}px`,
+              bottom: `${dragPos.bottom}px`,
+              left: 'auto',
+              top: 'auto',
+              userSelect: isDragging ? 'none' : undefined,
+            }
+          : undefined
+      }
+      onKeyDown={event => { if (event.key === 'Escape') minimize() }}
+    >
       {expanded && <section className="corovoz-bubble" aria-label="Conversación con CoroVoz">
         <header className="corovoz-heading">
           <span className="corovoz-brandmark"><CoroVozIcon name="chat" /></span>
@@ -902,7 +1020,16 @@ export default function AIAssistant({ onClose, onOpen, expanded = true }: { onCl
             )}
           </div>
         )}
-        <button type="button" className="corovoz-mascot" onClick={expanded ? minimize : onOpen} aria-label={expanded ? 'Minimizar CoroVoz' : 'Abrir CoroVoz'} aria-expanded={expanded} title={expanded ? 'Minimizar CoroVoz' : 'Habla con Coronix'}>
+        <button
+          type="button"
+          className="corovoz-mascot"
+          onPointerDown={handleMascotPointerDown}
+          onClick={handleMascotClick}
+          style={{ cursor: isDragging ? 'grabbing' : 'grab', touchAction: 'none' }}
+          aria-label={expanded ? 'Minimizar CoroVoz' : 'Abrir CoroVoz'}
+          aria-expanded={expanded}
+          title={expanded ? 'Clic para minimizar · Mantén presionado para mover' : 'Clic para hablar con CoroVoz · Mantén presionado para mover'}
+        >
           <CoroVozMascot state={state} />
           {!expanded && <span className="corovoz-launch-label">CoroVoz</span>}
         </button>

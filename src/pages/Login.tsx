@@ -11,133 +11,21 @@ import {
   ArrowLeft,
   AlertTriangle,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
 import { loginWithApi } from "../services/authService"
 import { getDefaultRouteForRole } from "../routes/routeHelpers"
 import coronixLogo from "../imports/coronixLogoData"
-import type {
-  LoginThemeId,
-  ToothClinicalStage,
-} from "../components/features/LoginTooth3DCanvas"
+import type { ToothClinicalStage } from "../components/features/LoginTooth3DCanvas"
 
 const LoginTooth3DCanvas = lazy(
   () => import("../components/features/LoginTooth3DCanvas"),
 )
 
-interface ThemeTokens {
-  id: LoginThemeId
-  label: string
-  swatch: string
-  bg: string
-  divider: string
-  navBg: string
-  eyebrowLine: string
-  eyebrowText: string
-  headlineMain: string
-  headlineItalic: string
-  bodyText: string
-  mutedText: string
-  cardBg: string
-  cardBorder: string
-  inputBg: string
-  inputBorder: string
-  inputText: string
-  ctaBg: string
-  ctaText: string
-  ctaGlow: string
-  ambientGlow: string
-  pillInactive: string
-}
-
-const THEMES: Record<LoginThemeId, ThemeTokens> = {
-  obsidian: {
-    id: "obsidian",
-    label: "Obsidian Gold",
-    swatch: "#E5C16C",
-    bg: "bg-[#0B0B0D]",
-    divider: "from-transparent via-[#E5C16C]/30 to-transparent",
-    navBg: "bg-[#0B0B0D]/75 border-white/[0.07]",
-    eyebrowLine: "bg-[#E5C16C]",
-    eyebrowText: "text-[#E5C16C]",
-    headlineMain: "text-[#F7F5F0]",
-    headlineItalic: "text-[#E5C16C]",
-    bodyText: "text-[#A6A29A]",
-    mutedText: "text-[#7A766F]",
-    cardBg: "bg-[#141417]/75",
-    cardBorder: "border-[#E5C16C]/22",
-    inputBg: "bg-white/[0.04] focus:bg-white/[0.07]",
-    inputBorder: "border-white/12 focus:border-[#E5C16C]/70",
-    inputText: "text-[#F7F5F0] placeholder:text-[#6E6A63]",
-    ctaBg: "bg-[#E5C16C] hover:bg-[#EED083]",
-    ctaText: "text-[#0B0B0D]",
-    ctaGlow: "0 0 28px rgba(229, 193, 108, 0.42)",
-    ambientGlow:
-      "radial-gradient(circle at 50% 45%, rgba(229,193,108,0.16) 0%, rgba(11,11,13,0) 65%)",
-    pillInactive: "text-[#A6A29A] hover:text-[#F7F5F0]",
-  },
-  emerald: {
-    id: "emerald",
-    label: "Emerald Clinic",
-    swatch: "#B8F2C2",
-    bg: "bg-[#061A19]",
-    divider: "from-transparent via-[#B8F2C2]/30 to-transparent",
-    navBg: "bg-[#061A19]/75 border-white/[0.08]",
-    eyebrowLine: "bg-[#B8F2C2]",
-    eyebrowText: "text-[#B8F2C2]",
-    headlineMain: "text-[#F4FAF8]",
-    headlineItalic: "text-[#B8F2C2]",
-    bodyText: "text-[#9AB9B5]",
-    mutedText: "text-[#6E8F8A]",
-    cardBg: "bg-[#0A2624]/75",
-    cardBorder: "border-[#B8F2C2]/22",
-    inputBg: "bg-white/[0.04] focus:bg-white/[0.07]",
-    inputBorder: "border-white/12 focus:border-[#B8F2C2]/70",
-    inputText: "text-[#F4FAF8] placeholder:text-[#6B8E89]",
-    ctaBg: "bg-[#B8F2C2] hover:bg-[#CBF6D2]",
-    ctaText: "text-[#061A19]",
-    ctaGlow: "0 0 28px rgba(184, 242, 194, 0.36)",
-    ambientGlow:
-      "radial-gradient(circle at 50% 45%, rgba(95,201,190,0.18) 0%, rgba(6,26,25,0) 65%)",
-    pillInactive: "text-[#9AB9B5] hover:text-white",
-  },
-  ivory: {
-    id: "ivory",
-    label: "Ivory Pearl",
-    swatch: "#0B3D3A",
-    bg: "bg-[#F7F5F0]",
-    divider: "from-transparent via-[#0B3D3A]/15 to-transparent",
-    navBg: "bg-[#F7F5F0]/80 border-slate-900/[0.07]",
-    eyebrowLine: "bg-[#B88A38]",
-    eyebrowText: "text-[#9C7329]",
-    headlineMain: "text-[#111827]",
-    headlineItalic: "text-[#0B3D3A]",
-    bodyText: "text-slate-600",
-    mutedText: "text-slate-500",
-    cardBg: "bg-white/85",
-    cardBorder: "border-slate-900/10",
-    inputBg: "bg-slate-50 focus:bg-white",
-    inputBorder: "border-slate-200 focus:border-[#0B3D3A]",
-    inputText: "text-slate-900 placeholder:text-slate-400",
-    ctaBg: "bg-[#0B3D3A] hover:bg-[#115952]",
-    ctaText: "text-white",
-    ctaGlow: "0 10px 28px rgba(11, 61, 58, 0.28)",
-    ambientGlow:
-      "radial-gradient(circle at 50% 45%, rgba(184,242,194,0.35) 0%, rgba(247,245,240,0) 68%)",
-    pillInactive: "text-slate-500 hover:text-slate-900",
-  },
-}
-
-const THEME_LIST: LoginThemeId[] = ["obsidian", "emerald", "ivory"]
-
 export default function Login() {
   const { loginWithSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-
-  const [themeId, setThemeId] = useState<LoginThemeId>("obsidian")
-  const t = THEMES[themeId]
 
   const [clinicalStage, setClinicalStage] = useState<ToothClinicalStage>("CARIES")
 
@@ -168,7 +56,6 @@ export default function Login() {
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
-  // Cinematic Blur-to-Sharp & Staggered Reveal (inspired by @docmo.agency)
   useGSAP(
     () => {
       const mm = gsap.matchMedia()
@@ -179,35 +66,24 @@ export default function Login() {
 
         tl.fromTo(
           toothStageRef.current,
-          { opacity: 0, scale: 0.92, filter: "blur(14px)" },
-          { opacity: 1, scale: 1, filter: "blur(0px)", duration: 1.15 },
+          { opacity: 0, scale: 0.94, filter: "blur(10px)" },
+          { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.95 },
         )
           .from(
             "[data-hero-reveal]",
-            { y: 24, opacity: 0, duration: 0.65, stagger: 0.1 },
-            "-=0.85",
+            { y: 20, opacity: 0, duration: 0.6, stagger: 0.08 },
+            "-=0.7",
           )
           .from(
             cardRef.current,
-            { y: 28, opacity: 0, duration: 0.75 },
-            "-=0.65",
+            { y: 22, opacity: 0, duration: 0.65 },
+            "-=0.55",
           )
       })
       return () => mm.revert()
     },
     { scope: containerRef },
   )
-
-  // Re-disparar animación cinema blur-to-sharp cada vez que se cambia de tema
-  useEffect(() => {
-    const stage = toothStageRef.current
-    if (!stage || prefersReducedMotion()) return
-    gsap.fromTo(
-      stage,
-      { scale: 0.94, filter: "blur(8px)", opacity: 0.75 },
-      { scale: 1, filter: "blur(0px)", opacity: 1, duration: 0.75, ease: "power3.out" },
-    )
-  }, [themeId])
 
   // Prevención de navegación "Atrás" tras cerrar sesión
   useEffect(() => {
@@ -281,33 +157,28 @@ export default function Login() {
 
   if (forgot) {
     return (
-      <div
-        className={`min-h-screen ${t.bg} flex items-center justify-center p-6 transition-colors duration-500`}
-      >
-        <section
-          className={`${t.cardBg} backdrop-blur-xl border ${t.cardBorder} rounded-2xl p-8 w-full max-w-md space-y-5 shadow-2xl`}
-        >
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <section className="bg-white border border-slate-200 rounded-2xl p-8 w-full max-w-md space-y-5 shadow-[0_18px_50px_rgba(11,61,58,0.08)]">
           <div className="flex items-center gap-3">
             <img
               src={coronixLogo}
               alt="CORONYX"
               className="w-10 h-10 object-contain"
             />
-            <span
-              className={`text-sm font-semibold tracking-[0.22em] uppercase ${t.headlineMain}`}
-              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-            >
-              CORONYX
-            </span>
+            <div>
+              <span className="text-base font-bold tracking-[0.14em] uppercase text-[#0B3D3A] block leading-tight">
+                CORONYX
+              </span>
+              <span className="text-xs font-medium text-slate-600">
+                Sistema Dental
+              </span>
+            </div>
           </div>
           <div>
-            <h1
-              className={`text-2xl font-semibold ${t.headlineMain}`}
-              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-            >
+            <h1 className="text-2xl font-bold text-[#0F172A]">
               Recuperar acceso
             </h1>
-            <p className={`text-xs ${t.bodyText} mt-2 leading-relaxed`}>
+            <p className="text-sm text-slate-700 mt-2 leading-relaxed">
               Contacta al administrador de tu clínica para verificar tu
               identidad y restablecer tu contraseña. Al recibir tu nueva clave,
               vuelve a iniciar sesión.
@@ -316,9 +187,9 @@ export default function Login() {
           <button
             type="button"
             onClick={() => setForgot(false)}
-            className={`w-full h-10 rounded-full ${t.ctaBg} ${t.ctaText} text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer`}
+            className="w-full h-11 rounded-xl bg-[#0B3D3A] hover:bg-[#0F524E] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+            <ArrowLeft className="w-4 h-4" strokeWidth={2} />
             <span>Volver al ingreso</span>
           </button>
         </section>
@@ -329,161 +200,118 @@ export default function Login() {
   return (
     <div
       ref={containerRef}
-      className={`min-h-screen ${t.bg} transition-colors duration-500 flex flex-col relative overflow-hidden`}
+      className="min-h-screen bg-[#F8FAFC] flex flex-col relative overflow-hidden"
     >
-      {/* Split-Screen 50/50 Editorial Stage (sin barra superior pesada) */}
+      {/* Split-Screen 50/50 Clínico Equilibrado (Opción A — WCAG AAA) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 relative z-10 min-h-screen">
-        {/* Hairline Vertical Divider (Desktop) */}
-        <div
-          className={`hidden lg:block absolute left-1/2 top-10 bottom-10 w-px bg-gradient-to-b ${t.divider} pointer-events-none`}
-        />
-
-        {/* Botón sutil flotante Volver al Inicio (esquina superior derecha) */}
+        {/* Botón Volver al Inicio (esquina superior derecha) */}
         <button
           type="button"
           onClick={() => navigate("/")}
-          className={`absolute top-6 right-6 lg:right-10 z-30 h-8 px-3.5 rounded-full border ${t.cardBorder} ${t.cardBg} backdrop-blur-md text-[11px] font-semibold tracking-[0.14em] uppercase ${t.bodyText} hover:opacity-90 inline-flex items-center gap-1.5 transition-opacity cursor-pointer`}
+          className="absolute top-6 right-6 lg:right-10 z-30 h-9 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold tracking-wide text-[#0B3D3A] shadow-sm inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2} />
           <span>Inicio</span>
         </button>
 
-        {/* LEFT HALF: Brand + Editorial Serif Copy + Sculptural 3D 3-Root Kintsugi Molar */}
-        <div className="relative flex flex-col justify-between px-8 py-8 lg:px-14 lg:py-10 overflow-hidden">
-          {/* Ambient radial glow */}
+        {/* MITAD IZQUIERDA: Panel Clínico Único #0B3D3A + Diente 3D 3 Estados */}
+        <div className="relative bg-[#0B3D3A] flex flex-col justify-between px-8 py-8 lg:px-14 lg:py-10 overflow-hidden">
+          {/* Halo de estudio sutil y fijo */}
           <div
-            className="pointer-events-none absolute inset-0 transition-all duration-700"
-            style={{ background: t.ambientGlow }}
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 48%, rgba(45, 212, 191, 0.22) 0%, rgba(11, 61, 58, 0) 68%)",
+            }}
           />
 
-          {/* Minimal Brand Wordmark */}
+          {/* Marca CORONYX en alto contraste blanco */}
           <div className="relative z-10">
-            <div data-hero-reveal className="flex items-center gap-2.5">
+            <div data-hero-reveal className="flex items-center gap-3">
               <img
                 src={coronixLogo}
                 alt="CORONYX"
-                className="w-8 h-8 object-contain"
+                className="w-9 h-9 object-contain"
               />
-              <span
-                className={`text-base font-semibold tracking-[0.26em] uppercase ${t.headlineMain}`}
-                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-              >
-                CORONYX
-              </span>
-              <span className={`w-6 h-px ${t.eyebrowLine} mx-1 opacity-70`} />
-              <span
-                className={`text-[10px] font-semibold uppercase tracking-[0.2em] ${t.eyebrowText}`}
-              >
-                Excelencia Odontológica
-              </span>
+              <div>
+                <span className="text-lg font-bold tracking-[0.16em] uppercase text-white block leading-none">
+                  CORONYX
+                </span>
+                <span className="text-xs font-medium text-[#D1FAE5] block mt-1">
+                  Sistema Dental
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Centerpiece Interactive 360° 3D Molar (Animación automática continua de los 3 estados) */}
-          <div className="relative z-10 flex-1 flex items-center justify-center my-2 min-h-[380px] lg:min-h-[520px]">
+          {/* Diente 3D interactivo (animación continua de los 3 estados sobre fondo fijo #0B3D3A) */}
+          <div className="relative z-10 flex-1 flex items-center justify-center my-2 min-h-[340px] lg:min-h-[480px]">
             <div
-              className="coronyx-aura-pulse pointer-events-none absolute w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-full blur-3xl"
-              style={{ background: t.ambientGlow }}
+              className="pointer-events-none absolute w-72 h-72 sm:w-[400px] sm:h-[400px] rounded-full blur-3xl"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(94, 234, 212, 0.22) 0%, rgba(11, 61, 58, 0) 70%)",
+              }}
             />
             <div
               ref={toothStageRef}
-              className="relative z-10 w-full h-[380px] sm:h-[450px] lg:h-[520px]"
+              className="relative z-10 w-full h-[340px] sm:h-[420px] lg:h-[480px]"
             >
               <Suspense
                 fallback={
                   <div className="w-full h-full flex items-center justify-center">
-                    <div className="w-7 h-7 border-2 border-current border-t-transparent rounded-full animate-spin opacity-30" />
+                    <div className="w-7 h-7 border-2 border-white/60 border-t-transparent rounded-full animate-spin" />
                   </div>
                 }
               >
-                <LoginTooth3DCanvas theme={themeId} stage={clinicalStage} />
+                <LoginTooth3DCanvas theme="emerald" stage={clinicalStage} />
               </Suspense>
             </div>
           </div>
 
-          {/* Bottom-Left Multi-Theme Switcher ("3 looks, 1 clic") */}
+          {/* Pie de panel en blanco 100% opaco y legible */}
           <div
             data-hero-reveal
-            className="relative z-10 flex flex-wrap items-center justify-between gap-3 pt-2"
+            className="relative z-10 flex flex-wrap items-end justify-between gap-4 pt-2"
           >
-            <div
-              className={`inline-flex items-center gap-1 p-1 rounded-full border ${t.cardBorder} ${t.cardBg} backdrop-blur-md`}
-            >
-              {THEME_LIST.map((id) => {
-                const item = THEMES[id]
-                const isActive = themeId === id
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setThemeId(id)}
-                    className={`h-7 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isActive
-                        ? `${t.ctaBg} ${t.ctaText}`
-                        : t.pillInactive
-                    }`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full border border-black/15 shrink-0"
-                      style={{ backgroundColor: item.swatch }}
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <span className={`text-[11px] tracking-wider uppercase ${t.mutedText}`}>
+            <p className="text-2xl sm:text-[26px] font-bold text-white leading-snug max-w-xs">
+              Gestión clínica inteligente y segura
+            </p>
+            <span className="text-xs font-medium tracking-wider uppercase text-[#D1FAE5]">
               v2.0 · Multi-sede
             </span>
           </div>
         </div>
 
-        {/* RIGHT HALF: Glassmorphic Clinical Access Card */}
-        <div className="relative flex items-center justify-center px-6 py-10 lg:px-14">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-75 transition-all duration-700"
-            style={{ background: t.ambientGlow }}
-          />
-
-          <div ref={cardRef} className="relative z-10 w-full max-w-[430px]">
-            <div
-              className={`${t.cardBg} backdrop-blur-xl border ${t.cardBorder} rounded-2xl p-7 sm:p-9 shadow-[0_24px_70px_rgba(0,0,0,0.28)] transition-colors duration-500`}
-            >
-              <div className="mb-7">
-                <div className="inline-flex items-center gap-1.5 mb-3">
-                  <Sparkles className={`w-3.5 h-3.5 ${t.eyebrowText}`} strokeWidth={1.75} />
-                  <span
-                    className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${t.eyebrowText}`}
-                  >
-                    Acceso Clínico Autorizado
-                  </span>
-                </div>
-                <h2
-                  className={`text-3xl font-semibold tracking-tight ${t.headlineMain}`}
-                  style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-                >
-                  Bienvenido de vuelta
-                </h2>
-                <p className={`text-xs ${t.bodyText} mt-1.5`}>
-                  Ingresa tus credenciales para acceder a tu estación de trabajo
+        {/* MITAD DERECHA: Fondo Claro Anti-Fatiga (#F8FAFC) + Tarjeta Blanca */}
+        <div className="relative bg-[#F8FAFC] flex items-center justify-center px-6 py-12 lg:px-14">
+          <div ref={cardRef} className="relative z-10 w-full max-w-[440px]">
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 shadow-[0_18px_50px_rgba(11,61,58,0.08)]">
+              <div className="text-center mb-8">
+                <h1 className="text-3xl font-bold tracking-tight text-[#0F172A]">
+                  Iniciar sesión
+                </h1>
+                <p className="text-sm text-slate-600 mt-2">
+                  Ingresa tus credenciales para acceder a tu consultorio
                 </p>
               </div>
 
-              <form onSubmit={handleLogin} className="space-y-4">
-                {/* Email */}
+              <form onSubmit={handleLogin} className="space-y-5">
+                {/* Correo electrónico */}
                 <div>
                   <label
-                    className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${t.bodyText} block mb-1.5`}
+                    htmlFor="login-email"
+                    className="text-sm font-semibold text-[#0F172A] block mb-1.5"
                   >
                     Correo electrónico
                   </label>
                   <div className="relative">
                     <Mail
-                      className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${t.mutedText}`}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"
                       strokeWidth={1.75}
                     />
                     <input
+                      id="login-email"
                       ref={emailInputRef}
                       type="email"
                       name="email"
@@ -494,34 +322,27 @@ export default function Login() {
                         setEmail(e.target.value)
                         setError("")
                       }}
-                      placeholder="usuario@coronyx.pe"
-                      className={`w-full h-11 pl-10 pr-4 rounded-xl border text-sm transition-colors focus:outline-none ${t.inputBg} ${t.inputBorder} ${t.inputText}`}
+                      placeholder="doctor@coronyx.pe"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-white text-sm text-[#0F172A] placeholder:text-slate-500 transition-colors focus:outline-none focus:border-[#0B3D3A] focus:ring-2 focus:ring-[#0B3D3A]/15"
                     />
                   </div>
                 </div>
 
-                {/* Password */}
+                {/* Contraseña */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${t.bodyText}`}
-                    >
-                      Contraseña
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setForgot(true)}
-                      className={`text-xs font-medium ${t.eyebrowText} hover:underline cursor-pointer`}
-                    >
-                      ¿Olvidaste tu clave?
-                    </button>
-                  </div>
+                  <label
+                    htmlFor="login-password"
+                    className="text-sm font-semibold text-[#0F172A] block mb-1.5"
+                  >
+                    Contraseña
+                  </label>
                   <div className="relative">
                     <Lock
-                      className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${t.mutedText}`}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"
                       strokeWidth={1.75}
                     />
                     <input
+                      id="login-password"
                       ref={passwordInputRef}
                       type={showPassword ? "text" : "password"}
                       name="password"
@@ -533,13 +354,22 @@ export default function Login() {
                         setError("")
                       }}
                       placeholder="••••••••"
-                      className={`w-full h-11 pl-10 pr-11 rounded-xl border text-sm transition-colors focus:outline-none ${t.inputBg} ${t.inputBorder} ${t.inputText}`}
+                      className="w-full h-11 pl-10 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-[#0F172A] placeholder:text-slate-500 transition-colors focus:outline-none focus:border-[#0B3D3A] focus:ring-2 focus:ring-[#0B3D3A]/15"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className={`absolute right-3 top-1/2 -translate-y-1/2 p-1 ${t.mutedText} hover:opacity-80 cursor-pointer`}
-                      title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-600 hover:text-[#0B3D3A] cursor-pointer"
+                      aria-label={
+                        showPassword
+                          ? "Ocultar contraseña"
+                          : "Mostrar contraseña"
+                      }
+                      title={
+                        showPassword
+                          ? "Ocultar contraseña"
+                          : "Mostrar contraseña"
+                      }
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" strokeWidth={1.75} />
@@ -550,64 +380,61 @@ export default function Login() {
                   </div>
                 </div>
 
-                {/* Error */}
+                {/* Mensaje de error con contraste alto sobre fondo claro */}
                 {error && (
-                  <div className="flex items-center gap-2.5 bg-rose-500/12 border border-rose-500/35 rounded-xl px-3.5 py-2.5 text-rose-400">
-                    <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                    <p className="text-xs font-medium">{error}</p>
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2.5 bg-rose-50 border border-rose-300 rounded-xl px-3.5 py-2.5 text-rose-800"
+                  >
+                    <AlertTriangle
+                      className="w-4 h-4 shrink-0 text-rose-600"
+                      strokeWidth={2}
+                    />
+                    <p className="text-xs font-semibold">{error}</p>
                   </div>
                 )}
 
-                {/* Primary Glowing Pill CTA */}
+                {/* Botón principal en #0B3D3A */}
                 <button
                   ref={loginBtnRef}
                   type="submit"
                   disabled={loading}
-                  onMouseEnter={() => {
-                    if (!prefersReducedMotion() && !loading && loginBtnRef.current) {
-                      gsap.to(loginBtnRef.current, {
-                        scale: 1.015,
-                        boxShadow: t.ctaGlow,
-                        duration: 0.22,
-                        ease: "power2.out",
-                      })
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    if (loginBtnRef.current) {
-                      gsap.to(loginBtnRef.current, {
-                        scale: 1,
-                        boxShadow: "0 0 0px transparent",
-                        duration: 0.25,
-                        ease: "power2.out",
-                      })
-                    }
-                  }}
-                  className={`w-full h-11 mt-2 rounded-full ${t.ctaBg} ${t.ctaText} text-xs font-bold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer`}
+                  className="w-full h-11 mt-1 rounded-xl bg-[#0B3D3A] hover:bg-[#0F524E] active:scale-[0.99] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-60 cursor-pointer"
                 >
                   {loading ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Verificando acceso...</span>
                     </>
                   ) : (
                     <>
-                      <span>Ingresar a la Plataforma</span>
+                      <span>Ingresar al sistema</span>
                       <ArrowRight className="w-4 h-4" strokeWidth={2} />
                     </>
                   )}
                 </button>
+
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setForgot(true)}
+                    className="text-xs font-semibold text-[#0B3D3A] hover:underline cursor-pointer"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                </div>
               </form>
 
-              {/* Footer trust line */}
-              <div
-                className={`mt-6 pt-5 border-t ${t.cardBorder} flex items-center justify-between text-[11px] ${t.mutedText}`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className={`w-3.5 h-3.5 ${t.eyebrowText}`} strokeWidth={1.75} />
+              {/* Pie de confianza */}
+              <div className="mt-7 pt-5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <ShieldCheck
+                    className="w-4 h-4 text-[#0B3D3A]"
+                    strokeWidth={2}
+                  />
                   <span>Sesión cifrada JWT</span>
                 </span>
-                <span>Odontólogo · Recepción · Admin</span>
+                <span>Odontólogo · Recepción · Paciente</span>
               </div>
             </div>
           </div>

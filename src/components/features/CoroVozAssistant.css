@@ -2,6 +2,8 @@
 .corovoz-page { flex: 1; width: 100%; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .corovoz-dock { --cv-ink: #0b3d3a; --cv-muted: #64748b; position: fixed; right: 18px; bottom: 14px; z-index: 60; width: auto; max-width: calc(100vw - 28px); max-height: calc(100dvh - 28px); pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 10px; padding: 0; min-height: 0; color: #334155; font: 13px/1.5 'Inter', sans-serif; }
 .corovoz-dock.is-expanded { width: min(368px, calc(100vw - 28px)); container: corovoz / inline-size; }
+.corovoz-dock.is-expanded.is-wide { width: min(464px, calc(100vw - 28px)); }
+.corovoz-dock.is-wide .corovoz-bubble { max-height: min(660px, calc(100dvh - 112px)); }
 .corovoz-bubble { pointer-events: auto; width: 100%; display: flex; flex-direction: column; min-height: 0; max-height: min(560px, calc(100dvh - 148px)); border: 1px solid #dce8e6; background: #fffffffa; backdrop-filter: blur(10px); border-radius: 22px 22px 8px 22px; box-shadow: 0 14px 38px #0b3d3a24, 0 2px 6px #0b3d3a12; overflow: hidden; animation: cv-appear .22s ease-out; }
 .corovoz-heading { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; flex-shrink: 0; }
 .corovoz-heading > div { flex: 1; }
@@ -70,6 +72,17 @@
 .corovoz-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; color: #6b827b; }
 .corovoz-icon:hover { background: #edf5f1; }
 .corovoz-icon.corovoz-send { background: #0b3d3a; color: white; width: 30px; height: 30px; border-radius: 8px; }
+.corovoz-icon.corovoz-mic-inline { background: #edf8f5; color: #0b3d3a; width: 30px; height: 30px; border-radius: 8px; border: 1px solid #cce5de; user-select: none; touch-action: none; }
+.corovoz-icon.corovoz-mic-inline:hover { background: #daf2eb; }
+.corovoz-icon.corovoz-mic-inline.is-active { background: #be123c; color: #fff; border-color: #be123c; animation: cv-listen 1.2s ease-out infinite; }
+.corovoz-ptt-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 2px 2px; font-size: 10px; color: #58776e; }
+.corovoz-ptt-bar label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+.corovoz-live-transcript { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 12px; background: #ecfeff; border: 1px solid #a5f3fc; color: #0e7490; font-size: 12px; line-height: 1.45; animation: cv-appear .15s ease-out; }
+.corovoz-live-dot { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: #e11d48; flex-shrink: 0; animation: cv-dot 0.9s infinite; }
+.corovoz-chat-thread { display: flex; flex-direction: column; gap: 10px; }
+.corovoz-quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.corovoz-quick-chips button { border: 1px solid #d5e7e2; border-radius: 999px; background: #f8fcfa; padding: 5px 10px; font-size: 11px; color: #0b3d3a; text-align: left; }
+.corovoz-quick-chips button:hover { background: #eaf7f2; border-color: #6cb4a4; }
 .corovoz-settings summary { display: flex; gap: 6px; align-items: center; padding: 9px 2px; font-size: 10px; color: #7b8c87; cursor: pointer; list-style: none; }
 .corovoz-settings summary::-webkit-details-marker { display: none; }
 .corovoz-settings summary svg { width: 14px; height: 14px; }

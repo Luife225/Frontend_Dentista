@@ -2054,6 +2054,9 @@ function PacienteArchivosTab({
                     {/* Preview PACS Box */}
                     <div
                       onClick={() => setViewerAttachment(att)}
+                      data-corovoz="paciente-btn-open-pacs"
+                      role="button"
+                      tabIndex={0}
                       className="w-full h-36 bg-[radial-gradient(circle_at_center,#14232E_0%,#090F14_100%)] rounded-2xl overflow-hidden flex items-center justify-center cursor-pointer relative group-hover:ring-2 group-hover:ring-[#B8F2C2] transition-all"
                     >
                       <div className="text-center p-3 text-white/60 space-y-1.5">
@@ -2543,6 +2546,7 @@ function PatientDetail({
           )}
 
           <button
+            data-corovoz="paciente-btn-agendar"
             onClick={() => setModal("cita")}
             className="flex items-center gap-1.5 px-3.5 py-1.5 bg-cyan-600 text-white rounded-xl text-xs font-semibold hover:bg-cyan-500 transition-colors shadow-sm cursor-pointer"
           >
@@ -2591,6 +2595,7 @@ function PatientDetail({
             {tabs.map((t) => (
               <button
                 key={t.id}
+                data-corovoz={`paciente-tab-${t.id}`}
                 onClick={() => setTab(t.id)}
                 className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
                   tab === t.id

@@ -25,34 +25,44 @@ export class ApiError extends Error {
   }
 }
 
-/** Obtiene el token JWT actual desde el almacenamiento local */
+/** Obtiene el token JWT actual (prioriza sessionStorage; migra legacy desde localStorage) */
 
 export function getJwtToken(): string | null {
   if (typeof window === "undefined") return null
 
-  return localStorage.getItem("coronyx_jwt_token")
+  const sessionToken = sessionStorage.getItem("coronyx_jwt_token")
+  if (sessionToken) return sessionToken
+
+  const legacyToken = localStorage.getItem("coronyx_jwt_token")
+  if (legacyToken) {
+    sessionStorage.setItem("coronyx_jwt_token", legacyToken)
+    localStorage.removeItem("coronyx_jwt_token")
+    return legacyToken
+  }
+  return null
 }
 
-/** Almacena el token JWT de la sesión validada */
+/** Almacena el token JWT de la sesión validada en sessionStorage (se destruye al cerrar el navegador) */
 
 export function setJwtToken(token: string): void {
   if (typeof window !== "undefined") {
-    localStorage.setItem("coronyx_jwt_token", token)
+    sessionStorage.setItem("coronyx_jwt_token", token)
+    localStorage.removeItem("coronyx_jwt_token")
   }
 }
 
-/** Limpia las credenciales y el estado local de sesión */
+/** Limpia credenciales, cachés clínicas y tickets locales al cerrar sesión */
 
 export function clearAuthStorage(): void {
   if (typeof window === "undefined") return
 
-  localStorage.removeItem("coronyx_jwt_token")
-
-  localStorage.removeItem("coronyx_user")
-
-  localStorage.removeItem("coronyx_role")
-
+  sessionStorage.removeItem("coronyx_jwt_token")
   sessionStorage.removeItem("coronyx_session_active")
+
+  localStorage.removeItem("coronyx_jwt_token")
+  localStorage.removeItem("coronyx_user")
+  localStorage.removeItem("coronyx_role")
+  localStorage.removeItem("coronyx_helpdesk_tickets")
 }
 
 /** Emite evento global de sesión expirada para que AuthContext reaccione */
@@ -118,6 +128,7 @@ export async function apiClient<T>(
 
   try {
     response = await fetch(url, {
+      credentials: "include",
       ...options,
 
       headers,

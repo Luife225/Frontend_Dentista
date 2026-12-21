@@ -7,6 +7,7 @@ import {
   Search,
 } from "lucide-react"
 import { useOptionalCoroVoz } from '../contexts/CoroVozContext'
+import { toSafeExternalHttpsUrl } from '../utils/securityHelpers'
 import { listCharges } from "../services/businessService"
 
 import { getAppointmentsByPatient } from "../services/appointmentService"
@@ -2511,9 +2512,10 @@ function PatientDetail({
                 const virtualAppt = patientAppointments.find(
                   (a) => a.modalidad === "VIRTUAL" && !["CANCELADA", "FINALIZADA"].includes(a.estado),
                 )
-                if (virtualAppt?.enlaceTeleconsulta) {
+                const safeMeetUrl = toSafeExternalHttpsUrl(virtualAppt?.enlaceTeleconsulta)
+                if (safeMeetUrl) {
                   window.open(
-                    virtualAppt.enlaceTeleconsulta,
+                    safeMeetUrl,
                     "CoronyxMeetCall",
                     "width=480,height=640,right=20,bottom=20,noopener,noreferrer",
                   )

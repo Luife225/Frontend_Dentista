@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type LoginResponse, getMeFromApi, isOperativeRole, validateOperativeSession } from '../services/authService'
-import { getJwtToken, clearAuthStorage } from '../services/apiClient'
+import { API_BASE_URL, getJwtToken, setJwtToken, clearAuthStorage } from '../services/apiClient'
 import { getDefaultRouteForRole } from '../routes/routeHelpers'
 
 export type Role = 'SUPER_ADMIN' | 'ODONTOLOGO' | 'RECEPCIONISTA' | 'ADMIN_CLINICA' | 'PACIENTE'
@@ -51,7 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isMounted) {
           setUser(validatedSession)
           setRole(validatedSession.rol)
-          localStorage.setItem('coronyx_user', JSON.stringify(validatedSession))
+          const { token: _omitted, ...safeProfile } = validatedSession
+          localStorage.setItem('coronyx_user', JSON.stringify(safeProfile))
           localStorage.setItem('coronyx_role', validatedSession.rol)
         }
       } catch (err) {
@@ -110,16 +111,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!session.token) throw new Error('No se recibió un token de sesión válido')
     setUser(session)
     setRole(session.rol)
-    if (session.token) {
-      localStorage.setItem('coronyx_jwt_token', session.token)
-    }
+    setJwtToken(session.token)
+    const { token: _omitted, ...safeProfile } = session
     localStorage.setItem('coronyx_role', session.rol)
-    localStorage.setItem('coronyx_user', JSON.stringify(session))
+    localStorage.setItem('coronyx_user', JSON.stringify(safeProfile))
     sessionStorage.removeItem('coronyx_logged_out')
     redirectByRole(session.rol, targetRoute)
   }
 
   function logout() {
+    void fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    }).catch(() => {})
     clearAuthStorage()
     setUser(null)
     setRole(null)

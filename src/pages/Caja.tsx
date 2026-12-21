@@ -13,6 +13,7 @@ import {
   Plus,
 } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
+import { escapeHtml } from "../utils/securityHelpers"
 import {
   fetchPatientsFromApi,
   type BackendPatientDto,
@@ -61,11 +62,11 @@ function openPrintableReceipt(charge: CashCharge) {
     .map(
       (p) => `
       <tr>
-        <td>#${p.id}</td>
-        <td>${formatLimaDate(p.fechaCreacion)}</td>
-        <td>${p.medio}</td>
-        <td>${p.referencia || "—"}</td>
-        <td style="text-align:right;font-weight:700;">${money(Number(p.importe))}</td>
+        <td>#${escapeHtml(p.id)}</td>
+        <td>${escapeHtml(formatLimaDate(p.fechaCreacion))}</td>
+        <td>${escapeHtml(p.medio)}</td>
+        <td>${escapeHtml(p.referencia || "—")}</td>
+        <td style="text-align:right;font-weight:700;">${escapeHtml(money(Number(p.importe)))}</td>
       </tr>`
     )
     .join("")
@@ -74,7 +75,7 @@ function openPrintableReceipt(charge: CashCharge) {
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>Comprobante Interno Cargo #${charge.id} — CORONYX</title>
+  <title>Comprobante Interno Cargo #${escapeHtml(charge.id)} — CORONYX</title>
   <style>
     body { font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; margin: 28px; background: #fff; }
     .card { max-width: 680px; margin: 0 auto; border: 1px solid #d9f4f2; border-radius: 20px; padding: 24px; }
@@ -98,14 +99,14 @@ function openPrintableReceipt(charge: CashCharge) {
         <div style="font-size:12px;color:#475569;margin-top:4px;">Constancia Interna de Atención y Cobros</div>
       </div>
       <div style="text-align:right;">
-        <span class="pill">Cargo #${charge.id} · ${charge.estado}</span>
-        <div style="font-size:11px;color:#64748b;margin-top:6px;">Emitido: ${new Date().toLocaleString("es-PE")}</div>
+        <span class="pill">Cargo #${escapeHtml(charge.id)} · ${escapeHtml(charge.estado)}</span>
+        <div style="font-size:11px;color:#64748b;margin-top:6px;">Emitido: ${escapeHtml(new Date().toLocaleString("es-PE"))}</div>
       </div>
     </div>
 
     <div class="grid">
-      <div><strong>Paciente:</strong><br/>${charge.pacienteNombre}</div>
-      <div><strong>Concepto:</strong><br/>${charge.concepto}</div>
+      <div><strong>Paciente:</strong><br/>${escapeHtml(charge.pacienteNombre)}</div>
+      <div><strong>Concepto:</strong><br/>${escapeHtml(charge.concepto)}</div>
     </div>
 
     <table>
@@ -133,6 +134,7 @@ function openPrintableReceipt(charge: CashCharge) {
 
   const win = window.open("", "_blank", "width=800,height=720")
   if (win) {
+    win.opener = null
     win.document.open()
     win.document.write(html)
     win.document.close()

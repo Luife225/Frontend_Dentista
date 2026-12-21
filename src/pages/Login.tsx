@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
+import { getJwtToken } from "../services/apiClient"
 import { loginWithApi } from "../services/authService"
 import { getDefaultRouteForRole } from "../routes/routeHelpers"
 import coronixLogo from "../imports/coronixLogoData"
@@ -89,11 +90,7 @@ export default function Login() {
   useEffect(() => {
     window.history.pushState(null, "", window.location.href)
     const handlePopState = () => {
-      const savedRole =
-        typeof window !== "undefined"
-          ? localStorage.getItem("coronyx_role")
-          : null
-      if (!savedRole) {
+      if (!getJwtToken()) {
         window.history.pushState(null, "", window.location.href)
       }
     }

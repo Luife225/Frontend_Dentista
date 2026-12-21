@@ -26,6 +26,7 @@ import {
 } from "lucide-react"
 
 import { useAuth } from "../contexts/AuthContext"
+import { toSafeExternalHttpsUrl } from "../utils/securityHelpers"
 
 import coronixLogo from "../imports/coronixLogoData"
 
@@ -2856,17 +2857,15 @@ export default function PatientApp() {
 
   const handleJoinTeleconsulta = (citaId: string) => {
     const appt = appointments.find((a) => String(a.id) === String(citaId))
-    if (appt?.enlaceTeleconsulta && appt.enlaceTeleconsulta.trim()) {
-      window.open(appt.enlaceTeleconsulta.trim(), "_blank", "noopener,noreferrer")
+    const safeUrl = toSafeExternalHttpsUrl(appt?.enlaceTeleconsulta)
+    if (safeUrl) {
+      window.open(safeUrl, "_blank", "noopener,noreferrer")
       return
     }
     showToast("⏳ El odontólogo aún no ha asignado el enlace de reunión para esta cita.")
   }
 
-  const savedRole =
-    typeof window !== "undefined" ? localStorage.getItem("coronyx_role") : null
-
-  if (!role && !savedRole) return null
+  if (!role) return null
 
   const SECTION_TITLES: Record<Tab, string> = {
     inicio: "Inicio",

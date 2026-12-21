@@ -857,8 +857,7 @@ export default function SuperAdminPortal() {
   const navigate = useNavigate()
   const [active, setActive] = useState<Section>('overview')
 
-  const savedRole = typeof window !== 'undefined' ? localStorage.getItem('coronyx_role') : null
-  if (!role && !savedRole) return null
+  if (!role) return null
 
   const pendingCount = SOLICITUDES_INIT.filter(s => s.status === 'pending').length
 

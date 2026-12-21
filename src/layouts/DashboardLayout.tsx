@@ -412,10 +412,7 @@ function DashboardContent() {
     }
   }, [fetchUnread, location.pathname])
 
-  const savedRole =
-    typeof window !== "undefined" ? localStorage.getItem("coronyx_role") : null
-
-  if (!role || !savedRole) return null
+  if (!role) return null
 
   // Determine active module from current URL
 

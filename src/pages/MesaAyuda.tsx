@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react"
 import { Plus, ClipboardList, X } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
-import { API_BASE_URL } from "../services/apiClient"
+import { API_BASE_URL, getAuthHeaders } from "../services/apiClient"
 
 // ── Tipos de Datos Oficiales ITIL y Matriz de Riesgo ─────────────────────────
 export type PrioridadNivel = "CRÍTICO" | "ALTO" | "MEDIO" | "BAJO"
@@ -500,7 +500,10 @@ export default function MesaAyuda() {
   useEffect(() => {
     const fetchBackendTickets = async () => {
       try {
-        const res = await fetch(HELPDESK_API_URL)
+        const res = await fetch(HELPDESK_API_URL, {
+          headers: getAuthHeaders(),
+          credentials: "include",
+        })
         if (res.ok) {
           const data: TicketItem[] = await res.json()
           if (Array.isArray(data)) {
@@ -791,7 +794,8 @@ export default function MesaAyuda() {
     try {
       const res = await fetch(HELPDESK_API_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
+        credentials: "include",
         body: JSON.stringify(payload),
       })
       if (res.ok) {
@@ -888,7 +892,8 @@ export default function MesaAyuda() {
     try {
       fetch(`${HELPDESK_API_URL}/${ticket.id}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
+        credentials: "include",
         body: JSON.stringify({
           estado: "EN_PROCESO",
           nuevoEstado: "EN_PROCESO",
@@ -966,7 +971,8 @@ export default function MesaAyuda() {
     try {
       fetch(`${HELPDESK_API_URL}/${resolvingTicket.id}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
+        credentials: "include",
         body: JSON.stringify({
           estado: "ATENDIDO",
           nuevoEstado: "ATENDIDO",
@@ -1028,7 +1034,8 @@ export default function MesaAyuda() {
     try {
       fetch(`${HELPDESK_API_URL}/${cancellingTicket.id}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
+        credentials: "include",
         body: JSON.stringify({
           estado: "CANCELADO",
           nuevoEstado: "CANCELADO",

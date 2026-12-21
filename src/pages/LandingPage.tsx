@@ -318,11 +318,10 @@ export default function LandingPage() {
   const navigate = useNavigate()
   const onNavigate = (path: string) => navigate(path)
 
-  // Si ya existe sesión activa, redirigir automáticamente al panel del rol
+  // Si ya existe sesión activa validada, redirigir automáticamente al panel del rol
   useEffect(() => {
-    const savedRole = typeof window !== 'undefined' ? localStorage.getItem('coronyx_role') : null
-    const currentRole = role || user?.rol || savedRole
-    if ((isAuthenticated || currentRole) && currentRole) {
+    const currentRole = role || user?.rol
+    if (isAuthenticated && currentRole) {
       navigate(getDefaultRouteForRole(currentRole as any), { replace: true })
     }
   }, [isAuthenticated, role, user, navigate])

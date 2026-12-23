@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   Search,
@@ -19,9 +19,9 @@ import {
   type NotificationDto,
 } from '../services/notificationService'
 import { fetchPatientsFromApi, type BackendPatientDto } from '../services/patientService'
-import AIAssistant from '../components/features/AIAssistant'
-import CoroVozStageOverlay from '../components/features/CoroVozStageOverlay'
-import AgendarCitaModal from '../components/agenda/AgendarCitaModal'
+const AIAssistant = lazy(() => import('../components/features/AIAssistant'))
+const CoroVozStageOverlay = lazy(() => import('../components/features/CoroVozStageOverlay'))
+const AgendarCitaModal = lazy(() => import('../components/agenda/AgendarCitaModal'))
 import { CoroVozProvider, useCoroVoz } from '../contexts/CoroVozContext'
 import coronixLogo from '../imports/coronixLogoData'
 
@@ -764,11 +764,19 @@ function DashboardContent() {
         <main className="corovoz-workspace">
           <div className="corovoz-page">
             <div hidden={Boolean(appointmentDraft)} className="h-full"><Outlet /></div>
-            {appointmentDraft && <AgendarCitaModal isOpen embedded assistedDraft={appointmentDraft}
-              onAssistedChange={editAppointment} onClose={closeAppointment}
-              onSuccess={() => { closeAppointment(); window.dispatchEvent(new Event('coronyx:appointments-changed')) }} />}
+            {appointmentDraft && (
+              <Suspense fallback={null}>
+                <AgendarCitaModal isOpen embedded assistedDraft={appointmentDraft}
+                  onAssistedChange={editAppointment} onClose={closeAppointment}
+                  onSuccess={() => { closeAppointment(); window.dispatchEvent(new Event('coronyx:appointments-changed')) }} />
+              </Suspense>
+            )}
           </div>
-          {['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA'].includes(role) && <AIAssistant expanded={showAI} onOpen={() => setShowAI(true)} onClose={() => setShowAI(false)} />}
+          {['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA'].includes(role) && (
+            <Suspense fallback={null}>
+              <AIAssistant expanded={showAI} onOpen={() => setShowAI(true)} onClose={() => setShowAI(false)} />
+            </Suspense>
+          )}
         </main>
       </div>
 
@@ -892,7 +900,11 @@ function DashboardContent() {
       )}
 
       {/* El asistente aplica los permisos de cada modo */}
-      <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />
+      {stage.active && (
+        <Suspense fallback={null}>
+          <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />
+        </Suspense>
+      )}
     </div>
   )
 }

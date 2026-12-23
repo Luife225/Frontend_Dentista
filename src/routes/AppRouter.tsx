@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react"
 import { Routes, Route, Navigate } from "react-router-dom"
 
 import ProtectedRoute from "./ProtectedRoute"
@@ -5,41 +6,38 @@ import { MODULE_ROLES } from "./moduleAccess"
 
 import PublicRoute from "./PublicRoute"
 
-import DashboardLayout from "../layouts/DashboardLayout"
+// Layout y páginas cargadas bajo demanda (Code-Splitting por ruta)
+const DashboardLayout = lazy(() => import("../layouts/DashboardLayout"))
+const LandingPage = lazy(() => import("../pages/LandingPage"))
+const Login = lazy(() => import("../pages/Login"))
+const Dashboard = lazy(() => import("../pages/Dashboard"))
+const Agenda = lazy(() => import("../pages/Agenda"))
+const PacientePerfil = lazy(() => import("../pages/PacientePerfil"))
+const Teleodontologia = lazy(() => import("../pages/Teleodontologia"))
+const Notificaciones = lazy(() => import("../components/features/Notificaciones"))
+const Inventario = lazy(() => import("../pages/Inventario"))
+const Caja = lazy(() => import("../pages/Caja"))
+const Consultorio = lazy(() => import("../pages/Consultorio"))
+const SuperAdminPortal = lazy(() => import("../pages/SuperAdminPortal"))
+const PatientApp = lazy(() => import("../pages/PatientApp"))
+const Unauthorized = lazy(() => import("../pages/Unauthorized"))
+const MesaAyuda = lazy(() => import("../pages/MesaAyuda"))
 
-// Pages
-
-import LandingPage from "../pages/LandingPage"
-
-import Login from "../pages/Login"
-
-import Dashboard from "../pages/Dashboard"
-
-import Agenda from "../pages/Agenda"
-
-import PacientePerfil from "../pages/PacientePerfil"
-
-import Teleodontologia from "../pages/Teleodontologia"
-
-import Notificaciones from "../components/features/Notificaciones"
-
-import Inventario from "../pages/Inventario"
-
-import Caja from "../pages/Caja"
-
-import Consultorio from "../pages/Consultorio"
-
-import SuperAdminPortal from "../pages/SuperAdminPortal"
-
-import PatientApp from "../pages/PatientApp"
-
-import Unauthorized from "../pages/Unauthorized"
-
-import MesaAyuda from "../pages/MesaAyuda"
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-screen w-full flex flex-col items-center justify-center gap-3 bg-[#F6FAF8] text-[#0B3D3A]">
+      <div className="w-9 h-9 rounded-full border-[3px] border-[#0B3D3A]/20 border-t-[#0B3D3A] animate-spin" />
+      <span className="text-xs font-semibold tracking-wide text-[#0B3D3A]/80">
+        Cargando módulo CORONYX…
+      </span>
+    </div>
+  )
+}
 
 export default function AppRouter() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <Routes>
       {/* ── Public / Guest-only routes ──────────────────────────────────── */}
       <Route
         path="/"
@@ -204,6 +202,7 @@ export default function AppRouter() {
 
       {/* ── Catch-all → Landing ────────────────────────────────────────── */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }

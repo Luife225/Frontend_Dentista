@@ -29,6 +29,8 @@ import Caja from "../pages/Caja"
 
 import Consultorio from "../pages/Consultorio"
 
+import CargaMasiva from "../pages/CargaMasiva"
+
 import SuperAdminPortal from "../pages/SuperAdminPortal"
 
 import PatientApp from "../pages/PatientApp"
@@ -157,6 +159,16 @@ export default function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={MODULE_ROLES.caja}>
               <Caja />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Centro de Carga Masiva y Exportación Excel: Administrador de Clínica */}
+        <Route
+          path="carga-masiva"
+          element={
+            <ProtectedRoute allowedRoles={MODULE_ROLES['carga-masiva']}>
+              <CargaMasiva />
             </ProtectedRoute>
           }
         />

@@ -297,3 +297,161 @@ export async function updateMyPatientProfile(payload: UpdateMyProfilePayload): P
   return validatePatientContract(updated);
 }
 
+// ── Carga Masiva y Exportación Excel (.xlsx) ─────────────────────────────────
+
+export interface PatientImportRowDto {
+  rowNumber: number;
+  status: 'VALIDA' | 'ERROR' | 'DUPLICADO';
+  datosIncompletos: boolean;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  nombres: string;
+  apellidos: string;
+  fechaNacimiento: string;
+  cumpleanosParcial: string;
+  telefono: string;
+  correo: string;
+  ciudad: string;
+  direccion: string;
+  tipoSangre: string;
+  seguro: string;
+  alergias: string;
+  antecedentesMedicos: string;
+  medicamentos: string;
+  errors: string[];
+}
+
+export interface PatientImportPreviewResponse {
+  fileName: string;
+  totalRows: number;
+  validRows: number;
+  recoveredIncompleteRows: number;
+  errorRows: number;
+  duplicateRows: number;
+  warnings: string[];
+  rows: PatientImportRowDto[];
+}
+
+export interface PatientImportConfirmResponse {
+  fileName: string;
+  totalRows: number;
+  importedCount: number;
+  recoveredIncompleteCount: number;
+  skippedErrorCount: number;
+  skippedDuplicateCount: number;
+  importedPatients: BackendPatientDto[];
+  rowResults: PatientImportRowDto[];
+}
+
+function triggerBlobDownload(blob: Blob, fallbackFilename: string, contentDisposition?: string | null) {
+  let filename = fallbackFilename;
+  if (contentDisposition) {
+    const match = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(contentDisposition);
+    if (match?.[1]) {
+      filename = decodeURIComponent(match[1].replace(/"/g, '').trim());
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function extractErrorMessage(response: Response, fallback: string): Promise<string> {
+  const text = await response.text();
+  try {
+    const parsed = JSON.parse(text);
+    return parsed.message || parsed.error || fallback;
+  } catch {
+    return text || fallback;
+  }
+}
+
+function getBearerOnlyHeaders(): HeadersInit {
+  const raw = getAuthHeaders() as Record<string, string>;
+  const headers: Record<string, string> = {};
+  if (raw.Authorization) {
+    headers.Authorization = raw.Authorization;
+  }
+  return headers;
+}
+
+/** GET /api/v1/patients/excel/template — Descarga la plantilla oficial .xlsx */
+export async function downloadPatientsExcelTemplate(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/patients/excel/template`, {
+    method: 'GET',
+    headers: getBearerOnlyHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, `No se pudo descargar la plantilla (${response.status})`));
+  }
+  const blob = await response.blob();
+  triggerBlobDownload(blob, 'Plantilla_Carga_Masiva_Pacientes_Coronyx.xlsx', response.headers.get('content-disposition'));
+}
+
+/** GET /api/v1/patients/excel/export — Exporta el directorio de pacientes a Excel (.xlsx) */
+export async function exportPatientsExcel(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/patients/excel/export`, {
+    method: 'GET',
+    headers: getBearerOnlyHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, `No se pudo exportar pacientes (${response.status})`));
+  }
+  const blob = await response.blob();
+  const today = new Date().toISOString().slice(0, 10);
+  triggerBlobDownload(blob, `Pacientes_Coronyx_${today}.xlsx`, response.headers.get('content-disposition'));
+}
+
+/** POST /api/v1/patients/excel/preview — Valida fila por fila el archivo .xlsx antes de guardar */
+export async function previewPatientsExcelImport(file: File, allowWithoutDni = false): Promise<PatientImportPreviewResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/patients/excel/preview?allowWithoutDni=${allowWithoutDni}`, {
+    method: 'POST',
+    headers: getBearerOnlyHeaders(),
+    body: formData,
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, `Error al validar el archivo Excel (${response.status})`));
+  }
+  return response.json();
+}
+
+/** POST /api/v1/patients/excel/export-observed — Descarga un Excel con las filas observadas o incompletas */
+export async function exportObservedPatientsExcel(file: File, allowWithoutDni = false): Promise<void> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/patients/excel/export-observed?allowWithoutDni=${allowWithoutDni}`, {
+    method: 'POST',
+    headers: getBearerOnlyHeaders(),
+    body: formData,
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, `Error al exportar filas observadas (${response.status})`));
+  }
+  const blob = await response.blob();
+  const today = new Date().toISOString().slice(0, 10);
+  triggerBlobDownload(blob, `Pacientes_Observados_Incompletos_${today}.xlsx`, response.headers.get('content-disposition'));
+}
+
+/** POST /api/v1/patients/excel/import — Guarda únicamente las filas válidas del archivo .xlsx */
+export async function confirmPatientsExcelImport(file: File, allowWithoutDni = false): Promise<PatientImportConfirmResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/patients/excel/import?allowWithoutDni=${allowWithoutDni}`, {
+    method: 'POST',
+    headers: getBearerOnlyHeaders(),
+    body: formData,
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, `Error al importar pacientes (${response.status})`));
+  }
+  return response.json();
+}
+
+

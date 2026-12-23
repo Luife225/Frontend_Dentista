@@ -1,6 +1,6 @@
 import type { Role } from '../contexts/AuthContext'
 
-export type ModuleId = 'dashboard' | 'agenda' | 'pacientes' | 'teleodontologia' | 'notificaciones' | 'inventario' | 'caja' | 'consultorio' | 'solicitudes'
+export type ModuleId = 'dashboard' | 'agenda' | 'pacientes' | 'teleodontologia' | 'notificaciones' | 'inventario' | 'caja' | 'carga-masiva' | 'consultorio' | 'solicitudes'
 
 const staff: Role[] = ['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA']
 
@@ -12,6 +12,7 @@ export const MODULE_ROLES: Record<ModuleId, Role[]> = {
   teleodontologia: ['ODONTOLOGO'],
   notificaciones: [...staff, 'SUPER_ADMIN'],
   inventario: ['RECEPCIONISTA', 'ADMIN_CLINICA'],
+  'carga-masiva': ['ADMIN_CLINICA'],
   consultorio: ['ADMIN_CLINICA'],
   solicitudes: [...staff, 'SUPER_ADMIN', 'PACIENTE'],
 }

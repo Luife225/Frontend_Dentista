@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useId } from "react"
 
 import {
   fetchPatientsFromApi,
+  updatePatientInApi,
   BackendPatientDto,
 } from "../../services/patientService"
 
@@ -143,6 +144,15 @@ export default function AgendarCitaModal({
   const [enlaceTeleconsulta, setEnlaceTeleconsulta] = useState("")
 
   const [motivo, setMotivo] = useState(assistedDraft?.reason || initialReason || "")
+
+  // Alerta y actualización rápida en tiempo real de datos faltantes del paciente
+  const [quickEditOpen, setQuickEditOpen] = useState(false)
+  const [quickDob, setQuickDob] = useState("")
+  const [quickPhone, setQuickPhone] = useState("")
+  const [quickDni, setQuickDni] = useState("")
+  const [savingQuickPatient, setSavingQuickPatient] = useState(false)
+  const [quickSaveMsg, setQuickSaveMsg] = useState<string | null>(null)
+  const [quickSaveError, setQuickSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!assistedDraft) return
@@ -702,6 +712,145 @@ export default function AgendarCitaModal({
                 ))}
               </select>
             )}
+
+            {/* Alerta inteligente en tiempo real si el paciente seleccionado tiene datos críticos faltantes */}
+            {(() => {
+              const currentPatient = patients.find((p) => String(p.id) === String(pacienteId))
+              if (!currentPatient) return null
+              const missingDob = !currentPatient.fechaNacimiento
+              const missingPhone = !currentPatient.telefono || currentPatient.telefono.trim().length < 7
+              const missingDni =
+                !currentPatient.numeroDocumento ||
+                currentPatient.tipoDocumento === "TEMP" ||
+                currentPatient.numeroDocumento.startsWith("TEMP-")
+              const missingList: string[] = []
+              if (missingDob) missingList.push("Fecha de cumpleaños")
+              if (missingPhone) missingList.push("Teléfono / WhatsApp")
+              if (missingDni) missingList.push("DNI / Documento real")
+
+              if (missingList.length === 0 && !quickSaveMsg) return null
+
+              const handleQuickUpdate = async () => {
+                setSavingQuickPatient(true)
+                setQuickSaveError(null)
+                setQuickSaveMsg(null)
+                try {
+                  const payload: Record<string, string | undefined> = {
+                    nombres: currentPatient.nombres,
+                    apellidos: currentPatient.apellidos,
+                    tipoDocumento: missingDni && quickDni.trim() ? (quickDni.trim().length === 11 ? "RUC" : "DNI") : currentPatient.tipoDocumento,
+                    numeroDocumento: missingDni && quickDni.trim() ? quickDni.trim() : currentPatient.numeroDocumento,
+                    fechaNacimiento: missingDob && quickDob ? quickDob : currentPatient.fechaNacimiento || undefined,
+                    telefono: missingPhone && quickPhone.trim() ? quickPhone.trim() : currentPatient.telefono || undefined,
+                  }
+                  const updated = await updatePatientInApi(String(currentPatient.id), payload)
+                  setPatients((prev) => prev.map((p) => (String(p.id) === String(updated.id) ? updated : p)))
+                  setQuickEditOpen(false)
+                  setQuickDob("")
+                  setQuickPhone("")
+                  setQuickDni("")
+                  setQuickSaveMsg("Ficha del paciente actualizada en tiempo real.")
+                } catch (err) {
+                  setQuickSaveError(err instanceof Error ? err.message : "No se pudo actualizar la ficha.")
+                } finally {
+                  setSavingQuickPatient(false)
+                }
+              }
+
+              return (
+                <div className="mt-2 space-y-2">
+                  {quickSaveMsg && (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                      ✓ {quickSaveMsg}
+                    </div>
+                  )}
+                  {missingList.length > 0 && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold">Datos faltantes en ficha:</span>{" "}
+                          {missingList.join(", ")}.
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickEditOpen((v) => !v)
+                            setQuickSaveError(null)
+                            setQuickSaveMsg(null)
+                          }}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700"
+                        >
+                          {quickEditOpen ? "Ocultar" : "Completar ahora"}
+                        </button>
+                      </div>
+
+                      {quickEditOpen && (
+                        <div className="pt-2 border-t border-amber-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {missingDob && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-amber-900 mb-0.5">
+                                Fecha de cumpleaños
+                              </label>
+                              <input
+                                type="date"
+                                value={quickDob}
+                                onChange={(e) => setQuickDob(e.target.value)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs"
+                              />
+                            </div>
+                          )}
+                          {missingPhone && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-amber-900 mb-0.5">
+                                Teléfono / WhatsApp
+                              </label>
+                              <input
+                                type="tel"
+                                placeholder="Ej. 948123456"
+                                value={quickPhone}
+                                onChange={(e) => setQuickPhone(e.target.value)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs"
+                              />
+                            </div>
+                          )}
+                          {missingDni && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-amber-900 mb-0.5">
+                                DNI / RUC real
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="8 u 11 dígitos"
+                                value={quickDni}
+                                onChange={(e) => setQuickDni(e.target.value)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs"
+                              />
+                            </div>
+                          )}
+                          <div className="sm:col-span-3 flex items-center justify-between gap-2 pt-1">
+                            {quickSaveError ? (
+                              <span className="text-rose-700 text-[11px]">{quickSaveError}</span>
+                            ) : (
+                              <span className="text-[11px] text-amber-800">
+                                Se actualiza al instante sin perder el formulario de cita.
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={savingQuickPatient || (!quickDob && !quickPhone.trim() && !quickDni.trim())}
+                              onClick={handleQuickUpdate}
+                              className="px-3 py-1.5 rounded-lg bg-[#0B3D3A] text-white text-xs font-semibold hover:bg-[#092f2d] disabled:opacity-50"
+                            >
+                              {savingQuickPatient ? "Guardando..." : "Guardar datos"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
           </div>
 
           {/* 2. Selector de Odontólogo */}

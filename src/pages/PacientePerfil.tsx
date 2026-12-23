@@ -5,6 +5,8 @@ import {
   Stethoscope,
   Plus,
   Search,
+  Upload,
+  FileSpreadsheet,
 } from "lucide-react"
 import { useOptionalCoroVoz } from '../contexts/CoroVozContext'
 import { listCharges } from "../services/businessService"
@@ -26,6 +28,7 @@ import {
   updatePatientInApi,
   archivePatientInApi,
   linkPatientUserAccount,
+  exportPatientsExcel,
   type BackendPatientDto,
 } from "../services/patientService"
 
@@ -53,6 +56,7 @@ import UploadAttachmentModal from "../components/features/UploadAttachmentModal"
 import Odontogram from "../components/features/Odontogram"
 import TeleconsultationRoom from "../components/features/TeleconsultationRoom"
 import PatientsCrmTableView from "../components/features/PatientsCrmTableView"
+import PatientExcelImportModal from "../components/features/PatientExcelImportModal"
 import type { Appointment } from "../types/appointment"
 
 function Icon({ d, className = "w-4 h-4" }: { d: string ;className?: string }) {
@@ -2812,6 +2816,9 @@ export default function PacientePerfil() {
   const [filter, setFilter] = useState<"all" | "active" | "inactive">("all")
 
   const [showNewModal, setShowNewModal] = useState(false)
+  const [showExcelImportModal, setShowExcelImportModal] = useState(false)
+  const [exportingExcel, setExportingExcel] = useState(false)
+  const [crmRefreshKey, setCrmRefreshKey] = useState(0)
 
   const [viewMode, setViewMode] = useState<"crm" | "ficha">(() =>
     urlPatientId || urlAtender ? "ficha" : "crm",
@@ -3255,6 +3262,17 @@ export default function PacientePerfil() {
         />
       )}
 
+      {showExcelImportModal && (
+        <PatientExcelImportModal
+          onClose={() => setShowExcelImportModal(false)}
+          onImported={(count) => {
+            showToast(`✓ Carga masiva completada: ${count} paciente(s) importado(s)`)
+            setCrmRefreshKey((k) => k + 1)
+            void loadPatients()
+          }}
+        />
+      )}
+
       {/* Barra superior de conmutación: Directorio CRM vs Ficha e Historia Clínica */}
       <div className="bg-white border-b border-slate-200/80 px-5 py-2.5 flex items-center justify-between gap-3 shrink-0">
         <div className="inline-flex items-center bg-slate-100 p-1 rounded-full">
@@ -3284,20 +3302,52 @@ export default function PacientePerfil() {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowNewModal(true)}
-          className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" strokeWidth={2} />
-          <span>Agregar paciente</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={exportingExcel}
+            onClick={async () => {
+              setExportingExcel(true)
+              try {
+                await exportPatientsExcel()
+                showToast("✓ Directorio de pacientes exportado en Excel (.xlsx)")
+              } catch (err: any) {
+                showToast(`⚠ ${err?.message || "No se pudo exportar el Excel"}`)
+              } finally {
+                setExportingExcel(false)
+              }
+            }}
+            className="h-9 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0B3D3A]" strokeWidth={1.75} />
+            <span>{exportingExcel ? "Exportando..." : "Exportar Excel"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowExcelImportModal(true)}
+            className="h-9 px-3.5 rounded-full border border-[#0B3D3A] bg-emerald-50/70 hover:bg-[#0B3D3A] text-[#0B3D3A] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Carga Masiva</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNewModal(true)}
+            className="h-9 px-4 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Agregar paciente</span>
+          </button>
+        </div>
       </div>
 
       {viewMode === "crm" ? (
         <div className="flex-1 overflow-y-auto p-6 bg-slate-50/60">
           <div className="max-w-7xl mx-auto">
             <PatientsCrmTableView
+              key={crmRefreshKey}
               compactHeader={true}
               onOpenNewPatientModal={() => setShowNewModal(true)}
               onSelectPatientProfile={(pid) => {

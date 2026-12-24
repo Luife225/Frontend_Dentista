@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient"
+import { dedupeAndCache, invalidateRequestCache } from "../utils/requestCache"
 
 export interface CashPayment {
   id: string
@@ -120,19 +121,28 @@ export interface CatalogConfirmResponse {
   mensaje: string
 }
 
-export const listCharges = () => apiClient<CashCharge[]>("/caja/cargos")
-export const createCharge = (data: {
+export const listCharges = (options?: { forceRefresh?: boolean; signal?: AbortSignal }) =>
+  dedupeAndCache(
+    "charges:list",
+    10_000,
+    () => apiClient<CashCharge[]>("/caja/cargos"),
+    options,
+  )
+export const createCharge = async (data: {
   pacienteId: string
   citaId?: string
   concepto: string
   importe: string
   solicitudId: string
-}) =>
-  apiClient<CashCharge>("/caja/cargos", {
+}) => {
+  const res = await apiClient<CashCharge>("/caja/cargos", {
     method: "POST",
     body: JSON.stringify(data),
   })
-export const payCharge = (
+  invalidateRequestCache("charges:")
+  return res
+}
+export const payCharge = async (
   id: string,
   data: {
     importe: string
@@ -140,21 +150,30 @@ export const payCharge = (
     referencia?: string
     solicitudId: string
   },
-) =>
-  apiClient<CashCharge>(`/caja/cargos/${id}/pagos`, {
+) => {
+  const res = await apiClient<CashCharge>(`/caja/cargos/${id}/pagos`, {
     method: "POST",
     body: JSON.stringify(data),
   })
-export const voidCharge = (id: string, motivo: string) =>
-  apiClient<CashCharge>(`/caja/cargos/${id}/anular`, {
+  invalidateRequestCache("charges:")
+  return res
+}
+export const voidCharge = async (id: string, motivo: string) => {
+  const res = await apiClient<CashCharge>(`/caja/cargos/${id}/anular`, {
     method: "POST",
     body: JSON.stringify({ motivo }),
   })
-export const voidPayment = (id: string, motivo: string) =>
-  apiClient<CashCharge>(`/caja/pagos/${id}/anular`, {
+  invalidateRequestCache("charges:")
+  return res
+}
+export const voidPayment = async (id: string, motivo: string) => {
+  const res = await apiClient<CashCharge>(`/caja/pagos/${id}/anular`, {
     method: "POST",
     body: JSON.stringify({ motivo }),
   })
+  invalidateRequestCache("charges:")
+  return res
+}
 export const listItems = () => apiClient<InventoryItem[]>("/inventario/insumos")
 export const saveItem = (
   data: Partial<InventoryItem>,

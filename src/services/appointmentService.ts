@@ -8,6 +8,7 @@ import {
 } from "../types/appointment"
 
 import { getAuthHeaders, triggerUnauthorized, API_BASE_URL } from "./apiClient"
+import { dedupeAndCache, invalidateRequestCache } from "../utils/requestCache"
 
 import { UserItem } from "./authService"
 
@@ -201,6 +202,7 @@ export async function getAppointmentsByDoctor(
 
 export async function getAppointmentsByPatient(
   pacienteId: string,
+  options?: { forceRefresh?: boolean; signal?: AbortSignal },
 ): Promise<Appointment[]> {
   if (!isDecimalId(pacienteId)) {
     throw new AppointmentApiError(
@@ -209,17 +211,21 @@ export async function getAppointmentsByPatient(
     )
   }
 
-  const url = `${API_BASE_URL}/citas/paciente/${encodeURIComponent(pacienteId)}`
-
-  const response = await fetch(url, {
-    method: "GET",
-
-    headers: getAuthHeaders(),
-  })
-
-  const list = await handleResponse<Appointment[]>(response)
-
-  return list.map(validateAppointmentContract)
+  return dedupeAndCache(
+    `appointments:patient:${pacienteId}`,
+    8_000,
+    async () => {
+      const url = `${API_BASE_URL}/citas/paciente/${encodeURIComponent(pacienteId)}`
+      const response = await fetch(url, {
+        method: "GET",
+        credentials: "include",
+        headers: getAuthHeaders(),
+      })
+      const list = await handleResponse<Appointment[]>(response)
+      return list.map(validateAppointmentContract)
+    },
+    options,
+  )
 }
 
 /**
@@ -293,7 +299,7 @@ export async function createAppointment(
   })
 
   const created = await handleResponse<Appointment>(response)
-
+  invalidateRequestCache("appointments:")
   return validateAppointmentContract(created)
 }
 
@@ -332,7 +338,7 @@ export async function updateStatus(
   )
 
   const updated = await handleResponse<Appointment>(response)
-
+  invalidateRequestCache("appointments:")
   return validateAppointmentContract(updated)
 }
 
@@ -367,7 +373,7 @@ export async function markAttendance(
   )
 
   const updated = await handleResponse<Appointment>(response)
-
+  invalidateRequestCache("appointments:")
   return validateAppointmentContract(updated)
 }
 
@@ -405,7 +411,7 @@ export async function reschedule(
   })
 
   const updated = await handleResponse<Appointment>(response)
-
+  invalidateRequestCache("appointments:")
   return validateAppointmentContract(updated)
 }
 
@@ -452,7 +458,7 @@ export async function createMyAppointment(
   })
 
   const created = await handleResponse<Appointment>(response)
-
+  invalidateRequestCache("appointments:")
   return validateAppointmentContract(created)
 }
 
@@ -598,14 +604,20 @@ export async function cancelRescheduleRequest(
  * Catálogo asistencial de odontólogos activos de la clínica (permitido para Recepcionista, Odontólogo, Paciente y Admin)
  */
 
-export async function fetchClinicOdontologos(): Promise<UserItem[]> {
-  const response = await fetch(`${API_BASE_URL}/citas/odontologos`, {
-    method: "GET",
-
-    headers: getAuthHeaders(),
-  })
-
-  return handleResponse<UserItem[]>(response)
+export async function fetchClinicOdontologos(options?: { forceRefresh?: boolean; signal?: AbortSignal }): Promise<UserItem[]> {
+  return dedupeAndCache(
+    "odontologos:list",
+    30_000,
+    async () => {
+      const response = await fetch(`${API_BASE_URL}/citas/odontologos`, {
+        method: "GET",
+        credentials: "include",
+        headers: getAuthHeaders(),
+      })
+      return handleResponse<UserItem[]>(response)
+    },
+    options,
+  )
 }
 
 export async function updateTeleconsultationLink(

@@ -60,9 +60,11 @@ export function updateClinicSchedule(
 export function fetchAvailableSlots(
   odontologoId: string,
   fecha: string,
+  signal?: AbortSignal,
 ): Promise<SlotDto[]> {
   return apiClient(
     `/disponibilidad/slots?${new URLSearchParams({ odontologoId, fecha })}`,
+    { signal },
   )
 }
 

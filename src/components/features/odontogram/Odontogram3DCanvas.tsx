@@ -395,6 +395,7 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
     autoRotateRef.current = autoRotate
     const jawOpenRef = useRef(jawOpen)
     jawOpenRef.current = jawOpen
+    const wakeRenderLoopRef = useRef<((frames?: number) => void) | null>(null)
 
     const animateCameraTo = useCallback((pos: THREE.Vector3, target: THREE.Vector3) => {
       cameraTargetAnimRef.current = {
@@ -402,6 +403,7 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
         target: target.clone(),
         active: true,
       }
+      wakeRenderLoopRef.current?.(90)
     }, [])
 
     const setCameraPreset = useCallback(
@@ -535,10 +537,22 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
       controlsRef.current = controls
 
       // Cancel camera preset animation if user grabs the 3D scene manually
+      let isUserDragging = false
       const stopAnimOnUserDrag = () => {
         cameraTargetAnimRef.current.active = false
+        isUserDragging = true
+        wakeRenderLoopRef.current?.(90)
+      }
+      const onControlEnd = () => {
+        isUserDragging = false
+        wakeRenderLoopRef.current?.(45)
+      }
+      const onControlChange = () => {
+        wakeRenderLoopRef.current?.(20)
       }
       controls.addEventListener('start', stopAnimOnUserDrag)
+      controls.addEventListener('end', onControlEnd)
+      controls.addEventListener('change', onControlChange)
 
       // 3-Point Clinical Studio Lighting
       const ambient = new THREE.HemisphereLight('#ffffff', '#d8ebe3', 0.95)
@@ -663,20 +677,42 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
         downY = e.clientY
       }
 
+      let lastHoverReported: { piece: number; face: FaceCode; x: number; y: number } | null = null
+
       const handlePointerMove = (e: PointerEvent) => {
         if (e.buttons !== 0) {
-          setHoverInfo(null)
+          if (lastHoverReported !== null) {
+            lastHoverReported = null
+            setHoverInfo(null)
+          }
           return
         }
         const hit = getHit(e.clientX, e.clientY)
         if (hit) {
-          hoveredPiece = hit.piece
+          if (hoveredPiece !== hit.piece) {
+            hoveredPiece = hit.piece
+            wakeRenderLoopRef.current?.(30)
+          }
           renderer.domElement.style.cursor = 'pointer'
-          setHoverInfo({ piece: hit.piece, face: hit.face, x: hit.x, y: hit.y })
+          if (
+            !lastHoverReported ||
+            lastHoverReported.piece !== hit.piece ||
+            lastHoverReported.face !== hit.face ||
+            Math.hypot(hit.x - lastHoverReported.x, hit.y - lastHoverReported.y) >= 8
+          ) {
+            lastHoverReported = hit
+            setHoverInfo({ piece: hit.piece, face: hit.face, x: hit.x, y: hit.y })
+          }
         } else {
-          hoveredPiece = null
+          if (hoveredPiece !== null) {
+            hoveredPiece = null
+            wakeRenderLoopRef.current?.(30)
+          }
           renderer.domElement.style.cursor = 'grab'
-          setHoverInfo(null)
+          if (lastHoverReported !== null) {
+            lastHoverReported = null
+            setHoverInfo(null)
+          }
         }
       }
 
@@ -694,8 +730,14 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
       }
 
       const handlePointerLeave = () => {
-        hoveredPiece = null
-        setHoverInfo(null)
+        if (hoveredPiece !== null) {
+          hoveredPiece = null
+          wakeRenderLoopRef.current?.(30)
+        }
+        if (lastHoverReported !== null) {
+          lastHoverReported = null
+          setHoverInfo(null)
+        }
       }
 
       renderer.domElement.addEventListener('pointerdown', handlePointerDown)
@@ -712,16 +754,29 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
           camera.updateProjectionMatrix()
           renderer.setSize(w, h)
         }
+        wakeRenderLoopRef.current?.(10)
       })
       resizeObserver.observe(container)
 
-      // Animation Loop
+      // Animation Loop con pausa automática fuera de pantalla / pestaña oculta / escena en reposo
       let rafId = 0
-      const clock = new THREE.Clock()
+      let disposed = false
+      let isDocVisible = typeof document === 'undefined' ? true : !document.hidden
+      let isInViewport = true
+      let keepAliveFrames = 60
+      let elapsedTotal = 0
+      let lastTs = performance.now()
+      const tmpScaleVec = new THREE.Vector3()
 
-      const animate = () => {
-        rafId = requestAnimationFrame(animate)
-        const elapsed = clock.getElapsedTime()
+      const animate = (now: number) => {
+        if (disposed || !isDocVisible || !isInViewport) {
+          rafId = 0
+          return
+        }
+
+        const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000))
+        lastTs = now
+        elapsedTotal += dt
 
         // Smooth camera preset / tooth focus transition
         if (cameraTargetAnimRef.current.active) {
@@ -737,14 +792,20 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
 
         controls.autoRotate = autoRotateRef.current
         controls.autoRotateSpeed = 1.6
-        controls.update()
+        const controlsMoved = controls.update()
 
         // Smooth jaw separation & subtle hover/selection lift
         const jawSpread = (jawOpenRef.current / 100) * 0.62
+        let stillAnimatingTransforms = false
         if (gingivaRef.current) {
           const [upperG, lowerG] = gingivaRef.current.children
-          if (upperG) upperG.position.y = THREE.MathUtils.lerp(upperG.position.y, jawSpread, 0.12)
-          if (lowerG) lowerG.position.y = THREE.MathUtils.lerp(lowerG.position.y, -jawSpread, 0.12)
+          if (upperG) {
+            upperG.position.y = THREE.MathUtils.lerp(upperG.position.y, jawSpread, 0.12)
+            if (Math.abs(upperG.position.y - jawSpread) > 0.001) stillAnimatingTransforms = true
+          }
+          if (lowerG) {
+            lowerG.position.y = THREE.MathUtils.lerp(lowerG.position.y, -jawSpread, 0.12)
+          }
         }
 
         const sel = selectedToothRef.current
@@ -754,22 +815,88 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
           const extraLift = isSelected ? -0.09 * node.archSign : isHovered ? -0.04 * node.archSign : 0
           const targetY = node.basePosition.y + node.archSign * jawSpread + extraLift
           node.group.position.y = THREE.MathUtils.lerp(node.group.position.y, targetY, 0.14)
+          if (Math.abs(node.group.position.y - targetY) > 0.001) stillAnimatingTransforms = true
 
           const targetScale = isSelected ? 1.07 : isHovered ? 1.03 : 1.0
-          node.mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.16)
+          tmpScaleVec.set(targetScale, targetScale, targetScale)
+          node.mesh.scale.lerp(tmpScaleVec, 0.16)
+          if (Math.abs(node.mesh.scale.x - targetScale) > 0.001) stillAnimatingTransforms = true
 
-          const haloOpacity = isSelected ? 0.68 + 0.22 * Math.sin(elapsed * 4.0) : isHovered ? 0.32 : 0.0
+          const haloOpacity = isSelected ? 0.68 + 0.22 * Math.sin(elapsedTotal * 4.0) : isHovered ? 0.32 : 0.0
           node.halo.material.opacity = THREE.MathUtils.lerp(node.halo.material.opacity, haloOpacity, 0.18)
         })
 
         renderer.render(scene, camera)
+
+        if (keepAliveFrames > 0) keepAliveFrames -= 1
+        const shouldKeepRunning =
+          keepAliveFrames > 0 ||
+          isUserDragging ||
+          controlsMoved ||
+          autoRotateRef.current ||
+          cameraTargetAnimRef.current.active ||
+          stillAnimatingTransforms ||
+          sel !== null
+
+        if (shouldKeepRunning) {
+          rafId = requestAnimationFrame(animate)
+        } else {
+          rafId = 0
+        }
       }
-      animate()
+
+      const wakeLoop = (frames = 45) => {
+        if (disposed) return
+        keepAliveFrames = Math.max(keepAliveFrames, frames)
+        if (isDocVisible && isInViewport && rafId === 0) {
+          lastTs = performance.now()
+          rafId = requestAnimationFrame(animate)
+        }
+      }
+      wakeRenderLoopRef.current = wakeLoop
+
+      const onVisibilityChange = () => {
+        isDocVisible = !document.hidden
+        if (isDocVisible) {
+          wakeLoop(30)
+        } else if (rafId !== 0) {
+          cancelAnimationFrame(rafId)
+          rafId = 0
+        }
+      }
+      document.addEventListener('visibilitychange', onVisibilityChange)
+
+      const intersectionObserver =
+        typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              entries => {
+                for (const entry of entries) {
+                  isInViewport = entry.isIntersecting
+                }
+                if (isInViewport) {
+                  wakeLoop(30)
+                } else if (rafId !== 0) {
+                  cancelAnimationFrame(rafId)
+                  rafId = 0
+                }
+              },
+              { threshold: 0.02 }
+            )
+          : null
+      intersectionObserver?.observe(container)
+
+      wakeLoop(60)
 
       return () => {
-        cancelAnimationFrame(rafId)
+        disposed = true
+        wakeRenderLoopRef.current = null
+        if (rafId !== 0) cancelAnimationFrame(rafId)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+        intersectionObserver?.disconnect()
         resizeObserver.disconnect()
         controls.removeEventListener('start', stopAnimOnUserDrag)
+        controls.removeEventListener('end', onControlEnd)
+        controls.removeEventListener('change', onControlChange)
         controls.dispose()
         renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
         renderer.domElement.removeEventListener('pointermove', handlePointerMove)
@@ -794,12 +921,13 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
       }
     }, [])
 
-    // Sync gingiva visibility
+    // Sync gingiva visibility & wake render loop on interactive state changes
     useEffect(() => {
       if (gingivaRef.current) {
         gingivaRef.current.visible = showGingiva
       }
-    }, [showGingiva])
+      wakeRenderLoopRef.current?.(35)
+    }, [showGingiva, jawOpen, autoRotate, selectedTooth])
 
     // Repaint 3D tooth vertex colors & materials whenever findingsMap or selectedFace changes
     useEffect(() => {
@@ -913,6 +1041,7 @@ const Odontogram3DCanvas = forwardRef<Odontogram3DHandle, Odontogram3DCanvasProp
         colorAttr.needsUpdate = true
         mat.needsUpdate = true
       })
+      wakeRenderLoopRef.current?.(15)
     }, [findingsMap, selectedTooth, selectedFace])
 
     if (webglFailed) {

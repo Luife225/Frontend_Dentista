@@ -107,7 +107,6 @@ export default function Notificaciones() {
     try {
       const data = await getMyNotifications()
       setNotifications(data)
-      window.dispatchEvent(new Event('coronyx:notifications-read'))
     } catch (err: any) {
       setError(err?.message || 'Error al conectar con la bandeja de notificaciones.')
     } finally {

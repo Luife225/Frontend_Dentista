@@ -3,6 +3,7 @@ import {
   fetchAvailableSlots,
   type SlotDto,
 } from "../services/availabilityService"
+import { isAbortError } from "../utils/requestCache"
 
 /** Una respuesta antigua nunca sustituye la disponibilidad del profesional/fecha actual. */
 export default function useAppointmentSlots(doctorId: string, date: string) {
@@ -15,33 +16,52 @@ export default function useAppointmentSlots(doctorId: string, date: string) {
   const key = `${doctorId}/${date}`
   useEffect(() => {
     let active = true
+    let inFlight = false
+    let currentController: AbortController | null = null
     setError("")
     if (!doctorId || !date) {
       setLoading(false)
       return
     }
-    const load = async () => {
-      setLoading(true)
+    const load = async (isPolling = false) => {
+      if (isPolling && (inFlight || (typeof document !== "undefined" && document.hidden))) {
+        return
+      }
+      currentController?.abort()
+      const controller = new AbortController()
+      currentController = controller
+      inFlight = true
+      if (!isPolling) setLoading(true)
       try {
-        const data = await fetchAvailableSlots(doctorId, date)
-        if (active) {
+        const data = await fetchAvailableSlots(doctorId, date, controller.signal)
+        if (active && !controller.signal.aborted) {
           setResult({ key, data })
           setError("")
         }
       } catch (err: any) {
+        if (isAbortError(err) || controller.signal.aborted) return
         if (active) {
           setResult({ key, data: [] })
           setError(err.message || "No se pudo consultar disponibilidad")
         }
       } finally {
-        if (active) setLoading(false)
+        inFlight = false
+        if (active && !controller.signal.aborted) setLoading(false)
       }
     }
-    void load()
-    const timer = setInterval(load, 20000)
+    void load(false)
+    const timer = window.setInterval(() => void load(true), 20_000)
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        void load(true)
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility)
     return () => {
       active = false
-      clearInterval(timer)
+      currentController?.abort()
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [doctorId, date, key])
   const slots = useMemo(

@@ -4,10 +4,11 @@ import {
 } from "../services/availabilityService"
 
 import useAppointmentSlots from "../hooks/useAppointmentSlots"
+import { useSmartPolling } from "../hooks/useSmartPolling"
 
 import { startAppointmentAttention } from "../services/clinicalEncounterService"
 
-import { useState, useEffect, useMemo, useRef } from "react"
+import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import {
   Calendar,
   CheckCircle2,
@@ -1099,13 +1100,18 @@ export default function Agenda() {
 
   // ── Cargar Solicitudes de Reprogramación (Staff: Recepción / Admin) ─────────
 
+  const lastPendingSigRef = useRef<string>("")
+
   const loadPendingRequests = async (silent = false) => {
     if (role !== "ADMIN_CLINICA" && role !== "RECEPCIONISTA") return
 
     try {
       const reqs = await getClinicRescheduleRequests("PENDIENTE")
-
-      setPendingRequests(reqs)
+      const sig = reqs.map((r) => `${r.id}:${r.estado}:${r.nuevaFechaHoraInicio}:${r.nuevaFechaHoraFin}`).join("|")
+      if (sig !== lastPendingSigRef.current) {
+        lastPendingSigRef.current = sig
+        setPendingRequests(reqs)
+      }
     } catch (err) {
       if (!silent)
         console.warn("Error al cargar solicitudes de reprogramación:", err)
@@ -1187,7 +1193,13 @@ export default function Agenda() {
         data = await getAppointments(desde, hasta)
       }
 
-      setCitas(data)
+      const sig = data
+        .map((c) => `${c.id}:${c.estado}:${c.estadoAsistencia || ""}:${c.inicioEn}:${c.finEn}:${c.enlaceTeleconsulta || ""}`)
+        .join("|")
+      if (!silent || sig !== lastCitasSigRef.current) {
+        lastCitasSigRef.current = sig
+        setCitas(data)
+      }
     } catch (err: any) {
       if (!silent) {
         console.warn("Error al consultar citas de Spring Boot:", err)
@@ -1199,23 +1211,31 @@ export default function Agenda() {
     }
   }
 
-  // Sincronización y Sondeo cada 5 segundos (garantiza sincronización <= 10 s entre sesiones)
+  const lastCitasSigRef = useRef<string>("")
 
+  // Sincronización inteligente: pausa en pestaña oculta y refresca al retomar foco
   useEffect(() => {
-    loadWeekCitas()
+    lastCitasSigRef.current = ""
+    void loadWeekCitas()
+    void loadPendingRequests(true)
 
-    loadPendingRequests(true)
-
-    const interval = setInterval(() => {
-      loadWeekCitas(true)
-
-      loadPendingRequests(true)
-    }, 5000)
-
-    const refresh = () => { void loadWeekCitas(true); void loadPendingRequests(true) }
-    window.addEventListener('coronyx:appointments-changed', refresh)
-    return () => { clearInterval(interval); window.removeEventListener('coronyx:appointments-changed', refresh) }
+    const refresh = () => {
+      lastCitasSigRef.current = ""
+      lastPendingSigRef.current = ""
+      void loadWeekCitas(true)
+      void loadPendingRequests(true)
+    }
+    window.addEventListener("coronyx:appointments-changed", refresh)
+    return () => {
+      window.removeEventListener("coronyx:appointments-changed", refresh)
+    }
   }, [weekDays, filterDoc, role])
+
+  const pollAgenda = useCallback(async () => {
+    await Promise.all([loadWeekCitas(true), loadPendingRequests(true)])
+  }, [weekDays, filterDoc, role])
+
+  useSmartPolling(pollAgenda, 12_000, { immediate: false })
 
   // ── Filtrado por Doctor ────────────────────────────────────────────────────
 
@@ -1474,11 +1494,23 @@ export default function Agenda() {
     [HOUR_START, TOTAL_H],
   )
 
-  // Línea en vivo de hora actual (Lima) actualizada cada minuto
+  // Línea en vivo de hora actual (Lima) actualizada cada minuto (pausada si la pestaña está oculta)
   const [nowTick, setNowTick] = useState<number>(() => Date.now())
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 60000)
-    return () => window.clearInterval(id)
+    const tick = () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        setNowTick(Date.now())
+      }
+    }
+    const id = window.setInterval(tick, 60000)
+    const onVis = () => {
+      if (!document.hidden) setNowTick(Date.now())
+    }
+    document.addEventListener("visibilitychange", onVis)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener("visibilitychange", onVis)
+    }
   }, [])
 
   const nowLima = useMemo(() => {

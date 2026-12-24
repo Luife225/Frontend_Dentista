@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSmartPolling } from '../../hooks/useSmartPolling'
 import {
   Smartphone,
   Settings,
@@ -42,14 +43,10 @@ export default function AutomationPilotPanel() {
   }, [])
 
   useEffect(() => {
-    void refreshStatus()
-    fetchAutomationConfig().then((cfg) => setConfig(cfg))
+    fetchAutomationConfig().then((cfg) => setConfig(cfg)).catch(() => {})
+  }, [])
 
-    const timer = setInterval(() => {
-      void refreshStatus()
-    }, 4500)
-    return () => clearInterval(timer)
-  }, [refreshStatus])
+  useSmartPolling(refreshStatus, 8_000)
 
   const handleSaveConfig = async (nextConfig?: AutomationConfigPayload) => {
     const toSave = nextConfig || config

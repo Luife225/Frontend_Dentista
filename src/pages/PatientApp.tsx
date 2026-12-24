@@ -4,8 +4,9 @@ import {
 } from "../utils/appointmentPresentation"
 
 import useAppointmentSlots from "../hooks/useAppointmentSlots"
+import { useSmartPolling } from "../hooks/useSmartPolling"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Calendar,
@@ -2783,7 +2784,10 @@ export default function PatientApp() {
     setTimeout(() => setToastMessage(null), 4000)
   }
 
-  const loadPatientData = async (silent = false) => {
+  const lastApptsSigRef = useRef<string>("")
+  const lastReqsSigRef = useRef<string>("")
+
+  const loadPatientData = useCallback(async (silent = false) => {
     try {
       const [appts, reqs] = await Promise.all([
         getMyAppointments(),
@@ -2791,9 +2795,21 @@ export default function PatientApp() {
         getMyRescheduleRequests(),
       ])
 
-      setAppointments(appts)
+      const apptsSig = appts
+        .map((a) => `${a.id}:${a.estado}:${a.inicioEn}:${a.finEn}:${a.enlaceTeleconsulta || ""}`)
+        .join("|")
+      if (!silent || apptsSig !== lastApptsSigRef.current) {
+        lastApptsSigRef.current = apptsSig
+        setAppointments(appts)
+      }
 
-      setRequests(reqs)
+      const reqsSig = reqs
+        .map((r) => `${r.id}:${r.estado}:${r.nuevaFechaHoraInicio}:${r.nuevaFechaHoraFin}`)
+        .join("|")
+      if (!silent || reqsSig !== lastReqsSigRef.current) {
+        lastReqsSigRef.current = reqsSig
+        setRequests(reqs)
+      }
     } catch (err: any) {
       if (!silent) {
         console.warn("Error al cargar datos del paciente:", err)
@@ -2801,19 +2817,14 @@ export default function PatientApp() {
         showToast("Error al sincronizar citas con el servidor")
       }
     }
-  }
-
-  // Sondeo cada 5 s y carga inicial (garantiza sincronización <= 10 s)
-
-  useEffect(() => {
-    loadPatientData()
-
-    const timer = setInterval(() => {
-      loadPatientData(true)
-    }, 5000)
-
-    return () => clearInterval(timer)
   }, [])
+
+  // Sondeo inteligente cada 12 s pausado cuando la pestaña está oculta
+  useEffect(() => {
+    void loadPatientData(false)
+  }, [loadPatientData])
+
+  useSmartPolling(() => loadPatientData(true), 12_000, { immediate: false })
 
   const handleConfirmAppt = async (id: string) => {
     try {

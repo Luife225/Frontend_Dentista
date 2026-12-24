@@ -106,9 +106,9 @@ export interface UploadAttachmentPayload {
 /**
  * Consulta la lista de archivos de un paciente específico (Personal clínico / Paciente verificado)
  */
-export async function getAttachmentsByPatient(patientId: string): Promise<AttachmentDto[]> {
+export async function getAttachmentsByPatient(patientId: string, signal?: AbortSignal): Promise<AttachmentDto[]> {
   if (!patientId) return []
-  return apiClient<AttachmentDto[]>(`/attachments/patient/${patientId}`)
+  return apiClient<AttachmentDto[]>(`/attachments/patient/${patientId}`, { signal })
 }
 
 /**

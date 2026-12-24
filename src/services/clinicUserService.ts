@@ -1,4 +1,5 @@
 import { apiClient, ApiError } from './apiClient';
+import { dedupeAndCache, invalidateRequestCache } from '../utils/requestCache';
 
 export type ClinicRole = 'ADMIN_CLINICA' | 'ODONTOLOGO' | 'RECEPCIONISTA' | 'PACIENTE';
 
@@ -63,9 +64,16 @@ function validateClinicUserContract(u: ClinicUserDto): ClinicUserDto {
  * GET /api/v1/clinic/users
  * Lista todas las cuentas y membresías de la clínica activa (requiere ADMIN_CLINICA)
  */
-export async function fetchClinicUsers(): Promise<ClinicUserDto[]> {
-  const users = await apiClient<ClinicUserDto[]>('/clinic/users');
-  return users.map(validateClinicUserContract);
+export async function fetchClinicUsers(options?: { forceRefresh?: boolean; signal?: AbortSignal }): Promise<ClinicUserDto[]> {
+  return dedupeAndCache(
+    'clinicUsers:list',
+    15_000,
+    async () => {
+      const users = await apiClient<ClinicUserDto[]>('/clinic/users');
+      return (users || []).map(validateClinicUserContract);
+    },
+    options,
+  );
 }
 
 /**
@@ -92,6 +100,7 @@ export async function createClinicUser(dto: CreateClinicUserDto): Promise<Clinic
     method: 'POST',
     body: JSON.stringify(dto),
   });
+  invalidateRequestCache('clinicUsers:', 'odontologos:');
   return validateClinicUserContract(created);
 }
 
@@ -107,6 +116,7 @@ export async function updateClinicUser(id: string, dto: UpdateClinicUserDto): Pr
     method: 'PUT',
     body: JSON.stringify(dto),
   });
+  invalidateRequestCache('clinicUsers:', 'odontologos:');
   return validateClinicUserContract(updated);
 }
 
@@ -122,5 +132,6 @@ export async function updateClinicUserStatus(id: string, estado: 'ACTIVO' | 'INA
     method: 'PATCH',
     body: JSON.stringify({ estado }),
   });
+  invalidateRequestCache('clinicUsers:', 'odontologos:');
   return validateClinicUserContract(result);
 }

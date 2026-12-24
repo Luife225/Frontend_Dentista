@@ -52,6 +52,7 @@ export class ApiValidationError extends Error {
 }
 
 import { apiClient, getAuthHeaders, API_BASE_URL } from './apiClient';
+import { dedupeAndCache, invalidateRequestCache } from '../utils/requestCache';
 
 const DECIMAL_ID_REGEX = /^[1-9]\d*$/;
 
@@ -72,47 +73,39 @@ function validatePatientContract(patient: BackendPatientDto): BackendPatientDto 
   return patient;
 }
 
-/** GET /api/v1/patients — Lista pacientes de la clínica (filtrado por rol en backend) */
-export async function fetchPatientsFromApi(): Promise<BackendPatientDto[]> {
-  const response = await fetch(`${API_BASE_URL}/patients`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    throw new Error(`Error al obtener pacientes: ${response.statusText}`);
-  }
-  const list: BackendPatientDto[] = await response.json();
-  return list.map(validatePatientContract);
+/** GET /api/v1/patients — Lista pacientes de la clínica (filtrado por rol en backend) con deduplicación in-flight y caché TTL de 12s */
+export async function fetchPatientsFromApi(options?: { forceRefresh?: boolean; signal?: AbortSignal }): Promise<BackendPatientDto[]> {
+  return dedupeAndCache(
+    'patients:list',
+    12_000,
+    async () => {
+      const list = await apiClient<BackendPatientDto[]>('/patients');
+      return (list || []).map(validatePatientContract);
+    },
+    options,
+  );
 }
 
 /** GET /api/v1/patients/admin — Proyección estrictamente administrativa de pacientes para ADMIN_CLINICA y RECEPCIONISTA */
-export async function fetchAdministrativePatientsFromApi(): Promise<BackendPatientDto[]> {
-  const response = await fetch(`${API_BASE_URL}/patients/admin`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    throw new Error(`Error al obtener proyección administrativa: ${response.statusText}`);
-  }
-  const list: BackendPatientDto[] = await response.json();
-  return list.map(validatePatientContract);
+export async function fetchAdministrativePatientsFromApi(options?: { forceRefresh?: boolean; signal?: AbortSignal }): Promise<BackendPatientDto[]> {
+  return dedupeAndCache(
+    'patients:admin',
+    12_000,
+    async () => {
+      const list = await apiClient<BackendPatientDto[]>('/patients/admin');
+      return (list || []).map(validatePatientContract);
+    },
+    options,
+  );
 }
 
 /** GET /api/v1/patients/{id} — Ficha completa o administrativa de un paciente por ID decimal string */
-export async function fetchPatientById(id: string): Promise<BackendPatientDto> {
+export async function fetchPatientById(id: string, signal?: AbortSignal): Promise<BackendPatientDto> {
   if (!isDecimalId(id)) {
     throw new Error(`Contrato de API inválido: el ID de paciente (${id}) debe ser una cadena decimal positiva`);
   }
 
-  const response = await fetch(`${API_BASE_URL}/patients/${id}`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Paciente no encontrado (${response.status}): ${errorText || response.statusText}`);
-  }
-  const data: BackendPatientDto = await response.json();
+  const data = await apiClient<BackendPatientDto>(`/patients/${id}`, { signal });
   return validatePatientContract(data);
 }
 
@@ -126,6 +119,7 @@ export async function createPatientInApi(patient: Partial<BackendPatientDto>): P
 
   const response = await fetch(`${API_BASE_URL}/patients`, {
     method: 'POST',
+    credentials: 'include',
     headers: {
       ...getAuthHeaders(),
       'Content-Type': 'application/json',
@@ -152,6 +146,7 @@ export async function createPatientInApi(patient: Partial<BackendPatientDto>): P
   }
 
   const created: BackendPatientDto = await response.json();
+  invalidateRequestCache('patients:');
   return validatePatientContract(created);
 }
 
@@ -174,6 +169,7 @@ export async function updatePatientInApi(
 
   const response = await fetch(`${API_BASE_URL}/patients/${id}`, {
     method: 'PUT',
+    credentials: 'include',
     headers: {
       ...getAuthHeaders(),
       'Content-Type': 'application/json',
@@ -200,6 +196,7 @@ export async function updatePatientInApi(
   }
 
   const updated: BackendPatientDto = await response.json();
+  invalidateRequestCache('patients:');
   return validatePatientContract(updated);
 }
 
@@ -211,6 +208,7 @@ export async function archivePatientInApi(id: string): Promise<BackendPatientDto
 
   const response = await fetch(`${API_BASE_URL}/patients/${id}/archive`, {
     method: 'PATCH',
+    credentials: 'include',
     headers: getAuthHeaders(),
   });
   if (!response.ok) {
@@ -218,6 +216,7 @@ export async function archivePatientInApi(id: string): Promise<BackendPatientDto
     throw new Error(`Error al archivar paciente (${response.status}): ${errorText || response.statusText}`);
   }
   const archived: BackendPatientDto = await response.json();
+  invalidateRequestCache('patients:');
   return validatePatientContract(archived);
 }
 
@@ -234,6 +233,7 @@ export async function linkPatientUserAccount(id: string, usuarioId: string | nul
     method: 'PATCH',
     body: JSON.stringify({ usuarioId: usuarioId || null }),
   });
+  invalidateRequestCache('patients:', 'clinicUsers:');
   return validatePatientContract(linked);
 }
 
@@ -294,6 +294,7 @@ export async function updateMyPatientProfile(payload: UpdateMyProfilePayload): P
   }
 
   const updated: BackendPatientDto = await response.json();
+  invalidateRequestCache('patients:');
   return validatePatientContract(updated);
 }
 

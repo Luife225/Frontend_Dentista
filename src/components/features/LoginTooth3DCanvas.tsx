@@ -675,20 +675,35 @@ export default function LoginTooth3DCanvas({ theme, stage }: LoginTooth3DCanvasP
     resizeObserver.observe(container)
 
     let rafId = 0
-    const clock = new THREE.Clock()
-    const animate = () => {
+    let disposed = false
+    let isDocVisible = typeof document === "undefined" ? true : !document.hidden
+    let isInViewport = true
+    let elapsedTotal = 0
+    let lastTs = performance.now()
+
+    const colorCaries = new THREE.Color("#f43f5e")
+    const colorRestauracion = new THREE.Color("#38bdf8")
+    const colorCorona = new THREE.Color("#f2c763")
+
+    const animate = (now: number) => {
+      if (disposed || !isDocVisible || !isInViewport) {
+        rafId = 0
+        return
+      }
       rafId = requestAnimationFrame(animate)
-      const t = clock.getElapsedTime()
+      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000))
+      lastTs = now
+      elapsedTotal += dt
+      const t = elapsedTotal
       const curStage = stageRef.current
 
       heroGroup.position.y = Math.sin(t * 1.15) * 0.055
       particles.rotation.y = t * 0.04
 
-      // Stage-specific 3D kinetic animations
+      // Stage-specific 3D kinetic animations (0 alocaciones por frame)
       if (curStage === "CARIES") {
-        // Red diagnostic AI scan ring sweeping across the carious crown
         scanRingMesh.position.y = 0.35 + Math.sin(t * 2.6) * 0.55
-        scanRingMesh.material.color.lerp(new THREE.Color("#f43f5e"), 0.12)
+        scanRingMesh.material.color.lerp(colorCaries, 0.12)
         scanRingMesh.material.opacity = THREE.MathUtils.lerp(
           scanRingMesh.material.opacity,
           0.72,
@@ -697,9 +712,8 @@ export default function LoginTooth3DCanvas({ theme, stage }: LoginTooth3DCanvasP
         crownCapMesh.position.y = THREE.MathUtils.lerp(crownCapMesh.position.y, 1.35, 0.08)
         crownCapMesh.material.opacity = THREE.MathUtils.lerp(crownCapMesh.material.opacity, 0.0, 0.12)
       } else if (curStage === "RESTAURACION") {
-        // Blue-cyan UV photopolymerization ring curing the composite restoration
         scanRingMesh.position.y = 0.48 + Math.sin(t * 3.4) * 0.38
-        scanRingMesh.material.color.lerp(new THREE.Color("#38bdf8"), 0.12)
+        scanRingMesh.material.color.lerp(colorRestauracion, 0.12)
         scanRingMesh.material.opacity = THREE.MathUtils.lerp(
           scanRingMesh.material.opacity,
           0.82,
@@ -708,9 +722,8 @@ export default function LoginTooth3DCanvas({ theme, stage }: LoginTooth3DCanvasP
         crownCapMesh.position.y = THREE.MathUtils.lerp(crownCapMesh.position.y, 0.95, 0.08)
         crownCapMesh.material.opacity = THREE.MathUtils.lerp(crownCapMesh.material.opacity, 0.0, 0.12)
       } else {
-        // CORONA 100%: Luxury crown descends smoothly into place + golden perfection halo
         scanRingMesh.position.y = THREE.MathUtils.lerp(scanRingMesh.position.y, -0.05, 0.08)
-        scanRingMesh.material.color.lerp(new THREE.Color("#f2c763"), 0.12)
+        scanRingMesh.material.color.lerp(colorCorona, 0.12)
         scanRingMesh.material.opacity = THREE.MathUtils.lerp(
           scanRingMesh.material.opacity,
           0.35 + 0.15 * Math.sin(t * 2.2),
@@ -727,10 +740,47 @@ export default function LoginTooth3DCanvas({ theme, stage }: LoginTooth3DCanvasP
       controls.update()
       renderer.render(scene, camera)
     }
-    animate()
+
+    const syncLoop = () => {
+      if (disposed) return
+      if (isDocVisible && isInViewport) {
+        if (rafId === 0) {
+          lastTs = performance.now()
+          rafId = requestAnimationFrame(animate)
+        }
+      } else if (rafId !== 0) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    const onVisibilityChange = () => {
+      isDocVisible = !document.hidden
+      syncLoop()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                isInViewport = entry.isIntersecting
+              }
+              syncLoop()
+            },
+            { threshold: 0.02 },
+          )
+        : null
+    intersectionObserver?.observe(container)
+
+    syncLoop()
 
     return () => {
-      cancelAnimationFrame(rafId)
+      disposed = true
+      if (rafId !== 0) cancelAnimationFrame(rafId)
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+      intersectionObserver?.disconnect()
       resizeObserver.disconnect()
       controls.dispose()
       crownGeo.dispose()

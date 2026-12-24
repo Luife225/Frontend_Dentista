@@ -86,6 +86,39 @@ export default function Login() {
     { scope: containerRef },
   )
 
+  const [show3DStage, setShow3DStage] = useState(false)
+
+  // Cargar Three.js solo en escritorio (>= 1024px) y tras el primer pintado del formulario
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia("(min-width: 1024px)")
+    let idleId: number | null = null
+    let timerId: ReturnType<typeof setTimeout> | null = null
+
+    const scheduleShow = () => {
+      if (!mq.matches) {
+        setShow3DStage(false)
+        return
+      }
+      if (typeof globalThis.requestIdleCallback === "function") {
+        idleId = globalThis.requestIdleCallback(() => setShow3DStage(true), { timeout: 600 })
+      } else {
+        timerId = globalThis.setTimeout(() => setShow3DStage(true), 120)
+      }
+    }
+
+    scheduleShow()
+    const onChange = () => scheduleShow()
+    mq.addEventListener("change", onChange)
+    return () => {
+      mq.removeEventListener("change", onChange)
+      if (idleId !== null && typeof globalThis.cancelIdleCallback === "function") {
+        globalThis.cancelIdleCallback(idleId)
+      }
+      if (timerId !== null) globalThis.clearTimeout(timerId)
+    }
+  }, [])
+
   // Prevención de navegación "Atrás" tras cerrar sesión
   useEffect(() => {
     window.history.pushState(null, "", window.location.href)
@@ -254,15 +287,21 @@ export default function Login() {
               ref={toothStageRef}
               className="relative z-10 w-full h-[340px] sm:h-[420px] lg:h-[480px]"
             >
-              <Suspense
-                fallback={
-                  <div className="w-full h-full flex items-center justify-center">
-                    <div className="w-7 h-7 border-2 border-white/60 border-t-transparent rounded-full animate-spin" />
-                  </div>
-                }
-              >
-                <LoginTooth3DCanvas theme="emerald" stage={clinicalStage} />
-              </Suspense>
+              {show3DStage ? (
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex items-center justify-center">
+                      <div className="w-7 h-7 border-2 border-white/60 border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  }
+                >
+                  <LoginTooth3DCanvas theme="emerald" stage={clinicalStage} />
+                </Suspense>
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <div className="w-7 h-7 border-2 border-white/40 border-t-transparent rounded-full animate-spin" />
+                </div>
+              )}
             </div>
           </div>
 

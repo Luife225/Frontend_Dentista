@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   Search,
@@ -19,11 +19,13 @@ import {
   type NotificationDto,
 } from '../services/notificationService'
 import { fetchPatientsFromApi, type BackendPatientDto } from '../services/patientService'
-import AIAssistant from '../components/features/AIAssistant'
-import CoroVozStageOverlay from '../components/features/CoroVozStageOverlay'
-import AgendarCitaModal from '../components/agenda/AgendarCitaModal'
-import { CoroVozProvider, useCoroVoz } from '../contexts/CoroVozContext'
+const AIAssistant = lazy(() => import('../components/features/AIAssistant'))
+const CoroVozStageOverlay = lazy(() => import('../components/features/CoroVozStageOverlay'))
+const AgendarCitaModal = lazy(() => import('../components/agenda/AgendarCitaModal'))
+import { CoroVozProvider, useCoroVoz, useCoroVozStage } from '../contexts/CoroVozContext'
 import coronixLogo from '../imports/coronixLogoData'
+import { useSmartPolling } from '../hooks/useSmartPolling'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -275,8 +277,18 @@ export default function DashboardLayout() {
   return <CoroVozProvider key={`${user?.usuarioId}/${user?.clinicaId}/${role}`}><DashboardContent /></CoroVozProvider>
 }
 
+function CoroVozStageMount() {
+  const { stage, clearStage } = useCoroVozStage()
+  if (!stage.active) return null
+  return (
+    <Suspense fallback={null}>
+      <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />
+    </Suspense>
+  )
+}
+
 function DashboardContent() {
-  const { appointmentDraft, editAppointment, closeAppointment, stage, clearStage } = useCoroVoz()
+  const { appointmentDraft, editAppointment, closeAppointment } = useCoroVoz()
   const { role, logout, user } = useAuth()
 
   const navigate = useNavigate()
@@ -299,6 +311,7 @@ function DashboardContent() {
   // Command Palette (Ctrl + K) y Popover de Campana en vivo
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQuery, setCmdQuery] = useState("")
+  const debouncedCmdQuery = useDebouncedValue(cmdQuery, 150)
   const [cmdPatients, setCmdPatients] = useState<BackendPatientDto[]>([])
   const [cmdLoading, setCmdLoading] = useState(false)
   const cmdInputRef = useRef<HTMLInputElement | null>(null)
@@ -311,8 +324,8 @@ function DashboardContent() {
   const fetchUnread = useCallback(async () => {
     try {
       const res = await getUnreadCount()
-
-      setUnreadNotifCount(res?.unreadCount || 0)
+      const nextCount = res?.unreadCount || 0
+      setUnreadNotifCount((prev) => (prev === nextCount ? prev : nextCount))
     } catch {
       // ignore
     }
@@ -398,19 +411,35 @@ function DashboardContent() {
     }
   }
 
+  useSmartPolling(fetchUnread, 15_000)
+
   useEffect(() => {
-    fetchUnread()
-
-    const interval = setInterval(fetchUnread, 15000)
-
     window.addEventListener("coronyx:notifications-read", fetchUnread)
-
     return () => {
-      clearInterval(interval)
-
       window.removeEventListener("coronyx:notifications-read", fetchUnread)
     }
-  }, [fetchUnread, location.pathname])
+  }, [fetchUnread])
+
+  const navItems = useMemo(
+    () => (role ? ALL_NAV.filter((item) => MODULE_ROLES[item.id].includes(role)) : []),
+    [role],
+  )
+
+  const filteredCmdModules = useMemo(() => {
+    const q = debouncedCmdQuery.trim().toLowerCase()
+    return navItems.filter((item) => item.label.toLowerCase().includes(q))
+  }, [navItems, debouncedCmdQuery])
+
+  const filteredCmdPatients = useMemo(() => {
+    const q = debouncedCmdQuery.trim().toLowerCase()
+    return cmdPatients
+      .filter((p) =>
+        `${p.nombres} ${p.apellidos} ${p.numeroDocumento || ""} ${p.telefono || ""}`
+          .toLowerCase()
+          .includes(q),
+      )
+      .slice(0, 6)
+  }, [cmdPatients, debouncedCmdQuery])
 
   if (!role) return null
 
@@ -419,8 +448,6 @@ function DashboardContent() {
   const pathSegment = location.pathname.split("/").pop() || "dashboard"
 
   const active: ModuleId = ROUTE_TO_MODULE[pathSegment] || "dashboard"
-
-  const navItems = ALL_NAV.filter((item) => MODULE_ROLES[item.id].includes(role))
 
   const groups = [...new Set(navItems.map((n) => n.group))]
 
@@ -764,11 +791,19 @@ function DashboardContent() {
         <main className="corovoz-workspace">
           <div className="corovoz-page">
             <div hidden={Boolean(appointmentDraft)} className="h-full"><Outlet /></div>
-            {appointmentDraft && <AgendarCitaModal isOpen embedded assistedDraft={appointmentDraft}
-              onAssistedChange={editAppointment} onClose={closeAppointment}
-              onSuccess={() => { closeAppointment(); window.dispatchEvent(new Event('coronyx:appointments-changed')) }} />}
+            {appointmentDraft && (
+              <Suspense fallback={null}>
+                <AgendarCitaModal isOpen embedded assistedDraft={appointmentDraft}
+                  onAssistedChange={editAppointment} onClose={closeAppointment}
+                  onSuccess={() => { closeAppointment(); window.dispatchEvent(new Event('coronyx:appointments-changed')) }} />
+              </Suspense>
+            )}
           </div>
-          {['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA'].includes(role) && <AIAssistant expanded={showAI} onOpen={() => setShowAI(true)} onClose={() => setShowAI(false)} />}
+          {['ODONTOLOGO', 'RECEPCIONISTA', 'ADMIN_CLINICA'].includes(role) && (
+            <Suspense fallback={null}>
+              <AIAssistant expanded={showAI} onOpen={() => setShowAI(true)} onClose={() => setShowAI(false)} />
+            </Suspense>
+          )}
         </main>
       </div>
 
@@ -822,9 +857,7 @@ function DashboardContent() {
                   Accesos Rápidos · {ROLE_LABELS[role]}
                 </p>
                 <div className="space-y-0.5">
-                  {navItems
-                    .filter((item) => item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()))
-                    .map((item) => (
+                  {filteredCmdModules.map((item) => (
                       <button
                         key={item.id}
                         type="button"
@@ -852,14 +885,7 @@ function DashboardContent() {
                     Pacientes {cmdLoading ? "(cargando...)" : ""}
                   </p>
                   <div className="space-y-0.5">
-                    {cmdPatients
-                      .filter((p) =>
-                        `${p.nombres} ${p.apellidos} ${p.numeroDocumento || ""} ${p.telefono || ""}`
-                          .toLowerCase()
-                          .includes(cmdQuery.trim().toLowerCase())
-                      )
-                      .slice(0, 6)
-                      .map((p) => (
+                    {filteredCmdPatients.map((p) => (
                         <button
                           key={p.id}
                           type="button"
@@ -891,8 +917,8 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* El asistente aplica los permisos de cada modo */}
-      <CoroVozStageOverlay stage={stage} onDismiss={clearStage} />
+      {/* El asistente aplica los permisos de cada modo en su propio sub-árbol aislado */}
+      <CoroVozStageMount />
     </div>
   )
 }

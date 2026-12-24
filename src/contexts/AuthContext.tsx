@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type LoginResponse, getMeFromApi, isOperativeRole, validateOperativeSession } from '../services/authService'
 import { API_BASE_URL, getJwtToken, setJwtToken, clearAuthStorage } from '../services/apiClient'
@@ -101,12 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  function redirectByRole(r: Role, targetRoute?: string) {
+  const redirectByRole = useCallback((r: Role, targetRoute?: string) => {
     const destination = targetRoute || getDefaultRouteForRole(r)
     navigate(destination, { replace: true })
-  }
+  }, [navigate])
 
-  function loginWithSession(session: LoginResponse, targetRoute?: string) {
+  const loginWithSession = useCallback((session: LoginResponse, targetRoute?: string) => {
     validateOperativeSession(session)
     if (!session.token) throw new Error('No se recibió un token de sesión válido')
     setUser(session)
@@ -117,9 +117,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('coronyx_user', JSON.stringify(safeProfile))
     sessionStorage.removeItem('coronyx_logged_out')
     redirectByRole(session.rol, targetRoute)
-  }
+  }, [redirectByRole])
 
-  function logout() {
+  const logout = useCallback(() => {
     void fetch(`${API_BASE_URL}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
@@ -130,13 +130,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.clear()
     sessionStorage.setItem('coronyx_logged_out', 'true')
     window.location.replace('/login')
-  }
+  }, [])
 
   // El acceso requiere tener usuario real con token y rol verificado
   const isAuthenticated = Boolean(user && user.token && isOperativeRole(role))
 
+  const contextValue = useMemo(
+    () => ({ role, user, isAuthenticated, isRestoringSession, loginWithSession, logout }),
+    [role, user, isAuthenticated, isRestoringSession, loginWithSession, logout],
+  )
+
   return (
-    <AuthContext.Provider value={{ role, user, isAuthenticated, isRestoringSession, loginWithSession, logout }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   )

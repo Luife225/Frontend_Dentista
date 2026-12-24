@@ -51,11 +51,14 @@ export function setJwtToken(token: string): void {
   }
 }
 
+import { invalidateRequestCache } from "../utils/requestCache"
+
 /** Limpia credenciales, cachés clínicas y tickets locales al cerrar sesión */
 
 export function clearAuthStorage(): void {
   if (typeof window === "undefined") return
 
+  invalidateRequestCache()
   sessionStorage.removeItem("coronyx_jwt_token")
   sessionStorage.removeItem("coronyx_session_active")
 
@@ -134,6 +137,9 @@ export async function apiClient<T>(
       headers,
     })
   } catch (netErr: any) {
+    if (netErr?.name === "AbortError") {
+      throw netErr
+    }
     throw new ApiError(
       0,
       `No se pudo conectar con el servidor backend (${API_BASE_URL}). Verifique su conexión y que el servicio esté activo.`,

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useNavigate } from 'react-router-dom'
 import {
   Zap,
@@ -70,6 +71,7 @@ export default function PatientsCrmTableView({
   const [items, setItems] = useState<PatientCrmItem[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search, 160)
   const [scenarioFilter, setScenarioFilter] = useState<ScenarioFilter>('ALL')
   const [sweeping, setSweeping] = useState(false)
   const [sweepReport, setSweepReport] = useState<ReminderSweepReport | null>(null)
@@ -84,7 +86,7 @@ export default function PatientsCrmTableView({
   const [agendarForPatientId, setAgendarForPatientId] = useState<string | null>(null)
   const [showGeneralAgendar, setShowGeneralAgendar] = useState(false)
 
-  const settings = getMessagingSettings()
+  const settings = useMemo(() => getMessagingSettings(), [])
 
   const loadDirectory = useCallback(async () => {
     setLoading(true)
@@ -132,7 +134,7 @@ export default function PatientsCrmTableView({
   }, [items])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     return items.filter((p) => {
       if (scenarioFilter === 'CITA_PROXIMA' && !p.proximaCitaInicio) return false
       if (scenarioFilter === 'PAGO_PENDIENTE' && p.saldoPendiente <= 0) return false
@@ -153,7 +155,7 @@ export default function PatientsCrmTableView({
         (p.numeroDocumento || '').toLowerCase().includes(q)
       )
     })
-  }, [items, search, scenarioFilter])
+  }, [items, debouncedSearch, scenarioFilter])
 
   const handleOpenPatientHistory = (pacienteId: string) => {
     if (onSelectPatientProfile) {

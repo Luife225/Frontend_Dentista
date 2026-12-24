@@ -54,13 +54,18 @@ interface CoroVozContextValue {
   editAppointment: (patch: Partial<CoroVozAppointmentDraft>) => void
   openAssistedAppointment: (initial?: Partial<CoroVozAppointmentDraft>) => void
   closeAppointment: () => void
-  stage: CoroVozStageState
   pointToTarget: (targetId: string, caption?: string) => Promise<boolean>
   clickTarget: (targetId: string, caption?: string, triggerDomClick?: boolean) => Promise<boolean>
   clearStage: () => void
 }
 
+interface CoroVozStageContextValue {
+  stage: CoroVozStageState
+  clearStage: () => void
+}
+
 const CoroVozContext = createContext<CoroVozContextValue | null>(null)
+const CoroVozStageContext = createContext<CoroVozStageContextValue | null>(null)
 
 export function CoroVozProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<OdontogramTarget | null>(null)
@@ -70,8 +75,8 @@ export function CoroVozProvider({ children }: { children: ReactNode }) {
   const dentalMemory = useRef<DentalMemory | null>(null)
   const [patient, setPatient] = useState<{ id: string; name: string } | null>(null)
   const registerPatient = useCallback((next: { id: string; name: string }) => {
-    setPatient(next)
-    return () => setPatient(current => current === next ? null : current)
+    setPatient(prev => (prev && prev.id === next.id && prev.name === next.name ? prev : next))
+    return () => setPatient(current => (current && current.id === next.id ? null : current))
   }, [])
   const [appointmentDraft, setAppointmentDraft] = useState<CoroVozAppointmentDraft | null>(null)
   const appointmentRef = useRef<CoroVozAppointmentDraft | null>(null)
@@ -154,14 +159,29 @@ export function CoroVozProvider({ children }: { children: ReactNode }) {
   }, [])
   const value = useMemo(() => ({ target, register, memory, dentalMemory, patient, registerPatient,
     appointmentDraft, appointmentRevision, applyAppointment, editAppointment, openAssistedAppointment, closeAppointment,
-    stage, pointToTarget, clickTarget, clearStage }),
-  [target, register, patient, registerPatient, appointmentDraft, applyAppointment, editAppointment, openAssistedAppointment, closeAppointment, stage, pointToTarget, clickTarget, clearStage])
-  return <CoroVozContext.Provider value={value}>{children}</CoroVozContext.Provider>
+    pointToTarget, clickTarget, clearStage }),
+  [target, register, patient, registerPatient, appointmentDraft, applyAppointment, editAppointment, openAssistedAppointment, closeAppointment, pointToTarget, clickTarget, clearStage])
+
+  const stageValue = useMemo(() => ({ stage, clearStage }), [stage, clearStage])
+
+  return (
+    <CoroVozContext.Provider value={value}>
+      <CoroVozStageContext.Provider value={stageValue}>
+        {children}
+      </CoroVozStageContext.Provider>
+    </CoroVozContext.Provider>
+  )
 }
 
 export function useCoroVoz() {
   const context = useContext(CoroVozContext)
   if (!context) throw new Error('CoroVoz requiere su proveedor')
+  return context
+}
+
+export function useCoroVozStage() {
+  const context = useContext(CoroVozStageContext)
+  if (!context) throw new Error('CoroVozStage requiere su proveedor')
   return context
 }
 

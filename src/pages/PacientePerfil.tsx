@@ -14,7 +14,9 @@ import { getAppointmentsByPatient } from "../services/appointmentService"
 
 import AgendarCitaModal from "../components/agenda/AgendarCitaModal"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo, useRef, useCallback } from "react"
+import { useDebouncedValue } from "../hooks/useDebouncedValue"
+import { isAbortError } from "../utils/requestCache"
 
 import { useSearchParams } from "react-router-dom"
 
@@ -1811,7 +1813,7 @@ function PacienteArchivosTab({
 
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null)
 
-  const loadFiles = async () => {
+  const loadFiles = useCallback(async (signal?: AbortSignal) => {
     if (!patient?.id) return
 
     setLoading(true)
@@ -1819,19 +1821,22 @@ function PacienteArchivosTab({
     setError(null)
 
     try {
-      const data = await getAttachmentsByPatient(patient.id)
-
+      const data = await getAttachmentsByPatient(patient.id, signal)
+      if (signal?.aborted) return
       setAttachments(data)
     } catch (err: any) {
+      if (isAbortError(err) || signal?.aborted) return
       setError(err.message || "Error al cargar los archivos del paciente.")
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
-  }
+  }, [patient?.id])
 
   useEffect(() => {
-    loadFiles()
-  }, [patient?.id])
+    const controller = new AbortController()
+    void loadFiles(controller.signal)
+    return () => controller.abort()
+  }, [loadFiles])
 
   const handleToggleVisibility = async (att: AttachmentDto) => {
     setActionLoadingId(att.id)
@@ -1957,7 +1962,7 @@ function PacienteArchivosTab({
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center text-rose-700 space-y-2">
           <p className="text-sm font-semibold">{error}</p>
           <button
-            onClick={loadFiles}
+            onClick={() => void loadFiles()}
             className="px-3 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 transition-colors"
           >
             Reintentar
@@ -2278,10 +2283,10 @@ function PatientDetail({
   }, [initialTab])
 
   useEffect(() => {
-    let active = true
-    getAppointmentsByPatient(patient.id)
+    const controller = new AbortController()
+    getAppointmentsByPatient(patient.id, { signal: controller.signal })
       .then((appts) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setPatientAppointments(appts)
           if (initialCitaId) {
             const match = appts.find((a) => a.id === initialCitaId && a.modalidad === "VIRTUAL")
@@ -2291,58 +2296,53 @@ function PatientDetail({
       })
       .catch(() => {})
     return () => {
-      active = false
+      controller.abort()
     }
   }, [patient.id, initialCitaId])
 
-  const [operational, setOperational] = useState<{
+  const [operationalBalance, setOperationalBalance] = useState<{
     patientId: string
     balance: number | null
-    lastVisit: string
-  }>({ patientId: "", balance: null, lastVisit: "" })
+  }>({ patientId: "", balance: null })
 
   useEffect(() => {
-    let active = true
-
     if (tab !== "resumen") return
+    const controller = new AbortController()
 
-    Promise.allSettled([
-      listCharges(),
-      getAppointmentsByPatient(patient.id),
-    ]).then(([charges, appointments]) => {
-      if (!active) return
-
-      const balance =
-        charges.status === "fulfilled"
-          ? charges.value
-              .filter((c) => c.pacienteId === patient.id)
-              .reduce((sum, c) => sum + Math.round(Number(c.saldo) * 100), 0) /
-            100
-          : null
-
-      const dates =
-        appointments.status === "fulfilled"
-          ? appointments.value
-              .filter(
-                (a) =>
-                  a.estado === "FINALIZADA" &&
-                  new Date(a.inicioEn).getTime() <= Date.now(),
-              )
-              .map((a) => a.inicioEn)
-              .sort()
-          : []
-
-      setOperational({
-        patientId: patient.id,
-        balance,
-        lastVisit: dates[dates.length - 1] || "",
+    listCharges({ signal: controller.signal })
+      .then((charges) => {
+        if (controller.signal.aborted) return
+        const balance =
+          charges
+            .filter((c) => c.pacienteId === patient.id && c.estado !== "ANULADO")
+            .reduce((sum, c) => sum + Math.round(Number(c.saldo) * 100), 0) / 100
+        setOperationalBalance({ patientId: patient.id, balance })
       })
-    })
+      .catch((err) => {
+        if (isAbortError(err) || controller.signal.aborted) return
+        setOperationalBalance({ patientId: patient.id, balance: null })
+      })
 
     return () => {
-      active = false
+      controller.abort()
     }
   }, [patient.id, tab, patient.fechaActualizacion])
+
+  const operational = useMemo(() => {
+    const dates = patientAppointments
+      .filter(
+        (a) =>
+          a.estado === "FINALIZADA" &&
+          new Date(a.inicioEn).getTime() <= Date.now(),
+      )
+      .map((a) => a.inicioEn)
+      .sort()
+    return {
+      patientId: patient.id,
+      balance: operationalBalance.patientId === patient.id ? operationalBalance.balance : null,
+      lastVisit: dates[dates.length - 1] || "",
+    }
+  }, [patient.id, patientAppointments, operationalBalance])
 
   const actualBalance =
     operational.patientId === patient.id ? operational.balance : null
@@ -2810,6 +2810,7 @@ export default function PacientePerfil() {
   }
 
   const [search, setSearch] = useState("")
+  const debouncedSearch = useDebouncedValue(search, 160)
 
   const [filter, setFilter] = useState<"all" | "active" | "inactive">("all")
 
@@ -2942,9 +2943,14 @@ export default function PacientePerfil() {
     }
   }
 
+  const hasLoadedPatientsRef = useRef(false)
+
   useEffect(() => {
-    loadPatients()
-  }, [])
+    if (viewMode !== "ficha" && !showNewModal) return
+    if (hasLoadedPatientsRef.current) return
+    hasLoadedPatientsRef.current = true
+    void loadPatients()
+  }, [viewMode, showNewModal])
 
   useEffect(() => {
     if (urlPatientId || urlTab || urlAtender) {
@@ -2953,22 +2959,24 @@ export default function PacientePerfil() {
     }
   }, [urlPatientId, urlTab, urlAtender])
 
-  const visible = patients.filter((p) => {
-    const matchSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.doc.includes(search)
+  const visible = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase()
+    return patients.filter((p) => {
+      const matchSearch =
+        !q || p.name.toLowerCase().includes(q) || p.doc.toLowerCase().includes(q)
 
-    const matchFilter =
-      filter === "all"
-        ? true
-        : filter === "active"
-          ? p.status === "active"
-          : p.status === "inactive" || p.status === "archived"
+      const matchFilter =
+        filter === "all"
+          ? true
+          : filter === "active"
+            ? p.status === "active"
+            : p.status === "inactive" || p.status === "archived"
 
-    return matchSearch && matchFilter
-  })
+      return matchSearch && matchFilter
+    })
+  }, [patients, debouncedSearch, filter])
 
-  const sel = patients.find((p) => p.id === selId)
+  const sel = useMemo(() => patients.find((p) => p.id === selId), [patients, selId])
 
   async function addPatient(data: PatientFormData) {
     setIsSaving(true)

@@ -1,8 +1,10 @@
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo, useEffect, useCallback, useRef } from "react"
 import { Plus, ClipboardList, X } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
 import { API_BASE_URL, getAuthHeaders } from "../services/apiClient"
+import { useSmartPolling } from "../hooks/useSmartPolling"
+import { useDebouncedValue } from "../hooks/useDebouncedValue"
 
 // ── Tipos de Datos Oficiales ITIL y Matriz de Riesgo ─────────────────────────
 export type PrioridadNivel = "CRÍTICO" | "ALTO" | "MEDIO" | "BAJO"
@@ -446,6 +448,7 @@ export default function MesaAyuda() {
   const [filterPrioridad, setFilterPrioridad] = useState<string>("TODAS")
   const [onlyMyRole, setOnlyMyRole] = useState<boolean>(false)
   const [searchQuery, setSearchQuery] = useState<string>("")
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 160)
   const [sortMode, setSortMode] = useState<"prioridad" | "fifo">("prioridad")
 
   // Catálogo segmentado visible en formulario: Por defecto, cada rol solo ve sus opciones correspondientes
@@ -496,60 +499,67 @@ export default function MesaAyuda() {
     return activeCatalogItem.prioridad
   }, [isCustomOther, customImpacto, customProbabilidad, activeCatalogItem])
 
-  // Sincronización en tiempo real multiventana + Backend
-  useEffect(() => {
-    const fetchBackendTickets = async () => {
-      try {
-        const res = await fetch(HELPDESK_API_URL, {
-          headers: getAuthHeaders(),
-          credentials: "include",
-        })
-        if (res.ok) {
-          const data: TicketItem[] = await res.json()
-          if (Array.isArray(data)) {
-            if (data.length === 0) {
-              setTickets([])
-              try {
-                localStorage.setItem(HELPDESK_STORAGE_KEY, JSON.stringify([]))
-              } catch {}
-              return
-            }
+  // Sincronización en tiempo real multiventana + Backend con pausa inteligente en pestaña oculta
+  const lastTicketsSigRef = useRef<string>("")
 
-            setTickets((prev) => {
-              const prevMap = new Map(prev.map((t) => [t.id, t]))
-              const merged: TicketItem[] = data.map((bTicket) => {
-                const local = prevMap.get(bTicket.id)
-                return {
-                  ...bTicket,
-                  bitacora: local?.bitacora && local.bitacora.length > 0 ? local.bitacora : bTicket.bitacora,
-                  citaId: bTicket.citaId ?? local?.citaId,
-                  pacienteId: bTicket.pacienteId ?? local?.pacienteId,
-                  rutaAccion: bTicket.rutaAccion ?? local?.rutaAccion,
-                  accionLabel: bTicket.accionLabel ?? local?.accionLabel,
-                }
-              })
+  const fetchBackendTickets = useCallback(async () => {
+    try {
+      const res = await fetch(HELPDESK_API_URL, {
+        headers: getAuthHeaders(),
+        credentials: "include",
+      })
+      if (!res.ok) return
+      const data: TicketItem[] = await res.json()
+      if (!Array.isArray(data)) return
 
-              try {
-                localStorage.setItem(HELPDESK_STORAGE_KEY, JSON.stringify(merged))
-              } catch {}
-              return merged
-            })
-          }
-        }
-      } catch {
-        // Fallback a localStorage si el backend no responde
+      const sig = data
+        .map((t) => `${t.id}:${t.estado}:${t.prioridad}:${t.fechaCierre || ""}:${t.evidencia || ""}:${t.bitacora?.length || 0}`)
+        .join("|")
+      if (sig === lastTicketsSigRef.current) return
+      lastTicketsSigRef.current = sig
+
+      if (data.length === 0) {
+        setTickets((prev) => (prev.length === 0 ? prev : []))
+        try {
+          localStorage.setItem(HELPDESK_STORAGE_KEY, JSON.stringify([]))
+        } catch {}
+        return
       }
+
+      setTickets((prev) => {
+        const prevMap = new Map(prev.map((t) => [t.id, t]))
+        const merged: TicketItem[] = data.map((bTicket) => {
+          const local = prevMap.get(bTicket.id)
+          return {
+            ...bTicket,
+            bitacora: local?.bitacora && local.bitacora.length > 0 ? local.bitacora : bTicket.bitacora,
+            citaId: bTicket.citaId ?? local?.citaId,
+            pacienteId: bTicket.pacienteId ?? local?.pacienteId,
+            rutaAccion: bTicket.rutaAccion ?? local?.rutaAccion,
+            accionLabel: bTicket.accionLabel ?? local?.accionLabel,
+          }
+        })
+
+        try {
+          localStorage.setItem(HELPDESK_STORAGE_KEY, JSON.stringify(merged))
+        } catch {}
+        return merged
+      })
+    } catch {
+      // Fallback a localStorage si el backend no responde
     }
+  }, [])
 
-    fetchBackendTickets()
-    const backendInterval = setInterval(fetchBackendTickets, 1500)
+  useSmartPolling(fetchBackendTickets, 10_000)
 
+  useEffect(() => {
     let bc: BroadcastChannel | null = null
     try {
       if (typeof BroadcastChannel !== "undefined") {
         bc = new BroadcastChannel(HELPDESK_CHANNEL_NAME)
         bc.onmessage = (event) => {
           if (event.data?.type === "SYNC_TICKETS" && Array.isArray(event.data.tickets)) {
+            lastTicketsSigRef.current = ""
             setTickets(event.data.tickets)
           }
         }
@@ -560,19 +570,24 @@ export default function MesaAyuda() {
       if (event.key === HELPDESK_STORAGE_KEY && event.newValue) {
         try {
           const parsed = JSON.parse(event.newValue)
-          if (Array.isArray(parsed)) setTickets(parsed)
+          if (Array.isArray(parsed)) {
+            lastTicketsSigRef.current = ""
+            setTickets(parsed)
+          }
         } catch {}
       }
     }
     window.addEventListener("storage", handleStorage)
 
     const handleLocalUpdate = (e: any) => {
-      if (Array.isArray(e.detail)) setTickets(e.detail)
+      if (Array.isArray(e.detail)) {
+        lastTicketsSigRef.current = ""
+        setTickets(e.detail)
+      }
     }
     window.addEventListener("coronyx:helpdesk-updated", handleLocalUpdate)
 
     return () => {
-      clearInterval(backendInterval)
       if (bc) bc.close()
       window.removeEventListener("storage", handleStorage)
       window.removeEventListener("coronyx:helpdesk-updated", handleLocalUpdate)
@@ -630,9 +645,9 @@ export default function MesaAyuda() {
       if (filterEstado !== "TODOS" && t.estado !== filterEstado) return false
       if (filterPrioridad !== "TODAS" && t.prioridad !== filterPrioridad) return false
 
-      // 4. Búsqueda en vivo
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase()
+      // 4. Búsqueda en vivo (con debounce para fluidez 60 FPS)
+      if (debouncedSearchQuery.trim()) {
+        const query = debouncedSearchQuery.toLowerCase()
         const match =
           t.id.toLowerCase().includes(query) ||
           t.solicitud.toLowerCase().includes(query) ||

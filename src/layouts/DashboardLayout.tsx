@@ -177,6 +177,15 @@ const ALL_NAV: NavItem[] = [
   },
 
   {
+    id: "landing-page",
+    label: "Landing Page",
+    group: "Sistema",
+    iconPath:
+      "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9",
+    route: "/app/landing-page",
+  },
+
+  {
     id: "solicitudes",
     label: "Mesa de Ayuda",
     group: "Gestión",
@@ -241,6 +250,7 @@ const TITLES: Record<ModuleId, string> = {
   inventario: "Inventario",
   caja: "Caja y Reportes",
   consultorio: "Configuración",
+  'landing-page': "Landing Page",
   solicitudes: "Mesa de Ayuda",
 }
 
@@ -264,6 +274,8 @@ const ROUTE_TO_MODULE: Record<string, ModuleId> = {
   caja: "caja",
 
   consultorio: "consultorio",
+
+  "landing-page": "landing-page",
 
   solicitudes: "solicitudes",
 }

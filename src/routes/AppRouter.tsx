@@ -37,6 +37,10 @@ import Unauthorized from "../pages/Unauthorized"
 
 import MesaAyuda from "../pages/MesaAyuda"
 
+import LandingEditor from "../pages/LandingEditor"
+
+import PublicClinicLanding from "../pages/PublicClinicLanding"
+
 export default function AppRouter() {
   return (
     <Routes>
@@ -57,6 +61,8 @@ export default function AppRouter() {
           </PublicRoute>
         }
       />
+      {/* ── Public Clinic Landing Page (accessible even when signed in) ── */}
+      <Route path="/c/:slug" element={<PublicClinicLanding />} />
 
       {/* ── RBAC Error Pages ───────────────────────────────────────────── */}
       <Route path="/sin-acceso" element={<Unauthorized />} />
@@ -167,6 +173,16 @@ export default function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={MODULE_ROLES.consultorio}>
               <Consultorio />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Editor de Landing Page: Exclusivo Administrador de Clínica */}
+        <Route
+          path="landing-page"
+          element={
+            <ProtectedRoute allowedRoles={MODULE_ROLES['landing-page']}>
+              <LandingEditor />
             </ProtectedRoute>
           }
         />
